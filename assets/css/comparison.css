@@ -1,0 +1,50 @@
+.version-comparison {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.version-comparison > p {
+  margin-block: .75rem;
+  font-weight: 600;
+}
+.version-comparison details {
+  border-top: 1px solid var(--line);
+}
+.version-comparison summary {
+  cursor: pointer;
+  padding: .8rem .5rem;
+  font-weight: 600;
+}
+.version-comparison summary:hover {
+  background: var(--page);
+}
+.version-comparison .review-removed summary {
+  color: var(--error);
+  background: #fff1ee;
+  border-inline-start: .25rem solid currentColor;
+}
+.version-comparison .comparison-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .75rem;
+  padding-block: .5rem 1rem;
+}
+.version-comparison .comparison-pair > div {
+  padding: .8rem;
+  background: var(--page);
+  border-radius: var(--small);
+  min-width: 0;
+}
+.version-comparison .comparison-pair p {
+  margin-top: .35rem;
+  white-space: pre-wrap;
+}
+.version-comparison del {
+  color: #861c14;
+  background: #ffded9;
+}
+.version-comparison ins {
+  color: #10582c;
+  background: #d3f5de;
+  text-underline-offset: .15em;
+}

@@ -1,0 +1,112 @@
+:root {
+  --ink: #293849;
+  --muted: #556476;
+  --paper: #fff;
+  --page: #f4f7f9;
+  --line: #dfe5eb;
+  --control: #8593a2;
+  --pink: #e30b6f;
+  --primary: #c70a60;
+  --hover: #a50850;
+  --tint: #fff0f6;
+  --error: #b42318;
+  --success: #14733a;
+  --focus: #155eb2;
+  --radius: 16px;
+  --small: 9px;
+  --pad: clamp(1rem, 2vw, 1.65rem);
+  --gap: 1.25rem;
+  --shadow: 0 4px 16px rgb(34 53 73 / 5%);
+  font: 100%/1.5 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  accent-color: var(--primary);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p, fieldset { margin: 0; }
+fieldset, legend { padding: 0; border: 0; min-width: 0; }
+.wrap { width: min(94%, 1280px); margin-inline: auto; }
+header { background: var(--paper); border-bottom: 1px solid var(--line); }
+.masthead, .toolbar, h2, button, .option, .preview-head, .actions { display: flex; align-items: center; gap: .65rem; }
+.masthead { padding-block: 1.1rem; gap: .9rem; flex-wrap: wrap; }
+svg { width: 1.25em; height: 1.25em; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.brand { width: 3.2rem; height: 3.2rem; stroke: var(--paper); stroke-width: 2.2; }
+.brand rect:first-child, .heart { fill: var(--pink); }
+.brand rect:first-child { stroke: none; }
+h1 { font-size: 1.45rem; line-height: 1.25; letter-spacing: -.04em; }
+.masthead p, footer, #status, #hint { color: var(--muted); font-size: .9rem; }
+.version, #count { font-size: .82rem; font-weight: 600; background: var(--tint); color: var(--hover); border-radius: 2rem; padding: .35rem .8rem; }
+.version { background: var(--page); color: var(--muted); margin-left: auto; }
+.toolbar { flex-wrap: wrap; margin-block: 1.35rem; font-size: .94rem; font-weight: 600; gap: .9rem; }
+.toolbar a { display: none; color: var(--primary); }
+button, input, select, textarea { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--control); border-radius: var(--small); padding: .64rem .8rem; max-width: 100%; }
+input[type=text], textarea { display: block; width: 100%; margin-top: .45rem; font-size: 1rem; font-weight: 400; resize: vertical; }
+::placeholder { color: var(--muted); opacity: 1; }
+button, select, .option, .option input { cursor: pointer; }
+button { font-size: .94rem; font-weight: 600; justify-content: center; min-height: 2.85rem; }
+button:hover, .option:hover { background: var(--page); }
+.quiet { margin-left: auto; background: transparent; border-color: transparent; }
+.quiet:hover { background: var(--paper); border-color: var(--line); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--gap); align-items: start; }
+.card { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: var(--radius); padding: var(--pad); }
+.card + .card { margin-top: var(--gap); }
+h2 { font-size: 1.18rem; letter-spacing: -.025em; line-height: 1.35; }
+h2 svg { color: var(--pink); }
+.field, #custom { display: block; margin-top: 1rem; }
+.field { font-size: .92rem; font-weight: 600; }
+.required { color: var(--primary); }
+#blocks fieldset { padding-top: .45rem; margin-top: 1.2rem; }
+#blocks fieldset + fieldset { border-top: 1px solid var(--line); margin-top: 1rem; }
+legend { font-weight: 650; float: left; width: 100%; margin-bottom: .45rem; }
+fieldset + fieldset legend { padding-top: .65rem; }
+.option { clear: both; padding: .45rem .5rem; margin-inline: -.5rem; border-radius: var(--small); font-size: .96rem; align-items: baseline; }
+.option input { flex: none; width: 1.12rem; height: 1.12rem; align-self: flex-start; margin: .15rem 0 0; }
+.option:has(:checked:not([value=''])) { background: var(--tint); color: var(--hover); font-weight: 600; }
+#inputs:disabled { color: var(--muted); }
+#inputs:disabled * { cursor: not-allowed; }
+#preview { position: sticky; top: 1rem; display: flex; flex-direction: column; min-height: 33rem; height: min(80rem, calc(100dvh - 11.5rem)); padding: 0; }
+.preview-head { padding: 1.2rem var(--pad); justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+#hint { background: var(--tint); padding: .65rem var(--pad); color: var(--ink); }
+#mail { margin: 0; flex: 1; min-height: 10rem; resize: none; border: none; padding: var(--pad); line-height: 1.65; outline-offset: -4px; }
+.actions { padding: 1rem var(--pad); border-top: 1px solid var(--line); flex-wrap: wrap; }
+.actions button { flex: auto; }
+#copy { background: var(--primary); color: var(--paper); border-color: transparent; }
+#copy:hover { background: var(--hover); }
+#status:not(:empty) { padding: 0 var(--pad) 1rem; }
+.error, #status.error, #loading { color: var(--error); }
+.error { font-size: .89rem; font-weight: 500; }
+[aria-invalid=true] { border-color: var(--error); }
+#status.success { color: var(--success); }
+footer, #loading { padding-block: 1.5rem; }
+@media (max-width: 56rem), (max-height: 36rem) { #preview { position: static; } }
+@media (max-width: 56rem) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .toolbar a { display: inline; }
+  #preview { height: 85dvh; min-height: 37rem; }
+}
+@media (max-width: 40rem) {
+  .wrap { width: 92%; }
+  .masthead { gap: .55rem; }
+  .brand { width: 2.4rem; height: 2.4rem; }
+  h1 { font-size: 1.2rem; }
+  .masthead p { font-size: .8rem; }
+  .version { margin-left: 0; }
+  .toolbar { gap: .4rem; margin-block: 1rem; }
+  select, .actions button { width: 100%; }
+  #preview { height: auto; min-height: 0; }
+  #mail { flex: none; height: 55dvh; }
+  .quiet { padding-inline: .2rem; }
+}
+
+.trial {
+  position: sticky; top: 0; z-index: 20; padding: .4rem .8rem;
+  background: #fff0f6; color: #61213e; text-align: center; font-size: .875rem;
+}
+.trial strong { margin-right: .5rem; }
+body:has(.trial) :is(#preview, #mg-nav) { top: 4rem; }
+body:has(.trial):has(#management.editor-open:not([hidden])) {
+  display: flex; flex-direction: column; height: 100dvh;
+}
+body:has(.trial) #management.editor-open { flex: 1; min-height: 0; height: auto; }

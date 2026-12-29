@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src data:; form-action 'none'; base-uri 'none'">
+  <title>HRE Mailgenerator – Rückfragen zu Selbstauskünften</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/css/app.css">
+  <link rel="stylesheet" href="assets/css/management.css">
+  <link rel="stylesheet" href="assets/css/comparison.css">
+  <link rel="stylesheet" href="assets/css/editor/shell.css">
+  <link rel="stylesheet" href="assets/css/editor/rich.css">
+  <link rel="stylesheet" href="assets/css/editor/fields.css">
+  <link rel="stylesheet" href="assets/css/editor/preview.css">
+  <link rel="stylesheet" href="assets/css/editor/review.css">
+  <link rel="stylesheet" href="assets/css/generator.css">
+  <script defer src="assets/js/validation.js"></script>
+  <script defer src="templates/adoption-hund-de.js"></script>
+  <script defer src="assets/js/template-engine.js"></script>
+  <script defer src="assets/js/schema.js"></script>
+  <script defer src="assets/js/rules.js"></script>
+  <script defer src="assets/js/template-repository.js"></script>
+  <script defer src="assets/js/state.js"></script>
+  <script defer src="assets/js/clipboard.js"></script>
+  <script defer src="assets/js/ui.js"></script>
+  <script defer src="assets/js/versions.js"></script>
+  <script defer src="assets/js/storage.js"></script>
+  <script defer src="assets/js/transfer.js"></script>
+  <script defer src="assets/js/workspace.js"></script>
+  <script defer src="assets/js/editor/ui.js"></script>
+  <script defer src="assets/js/editor/history.js"></script>
+  <script defer src="assets/js/editor/shell.js"></script>
+  <script defer src="assets/js/editor/navigation.js"></script>
+  <script defer src="assets/js/editor/document.js"></script>
+  <script defer src="assets/js/editor/structure.js"></script>
+  <script defer src="assets/js/editor/properties.js"></script>
+  <script defer src="assets/js/editor/fields.js"></script>
+  <script defer src="assets/js/editor/rich.js"></script>
+  <script defer src="assets/js/editor/preview.js"></script>
+  <script defer src="assets/js/editor/review.js"></script>
+  <script defer src="assets/js/designer.js"></script>
+  <script defer src="assets/js/app.js"></script>
+  <script defer src="assets/js/files.js"></script>
+  <script defer src="assets/js/management.js"></script>
+  <meta name="robots" content="noindex, nofollow">
+</head>
+<body spellcheck="false">
+  <aside class="trial"><strong>Testversion · 0.3-dev · Stand 29.12.2026</strong> Bitte nur fiktive Daten verwenden. Vereinsvorlagen bleiben lokal in diesem Browser.</aside>
+  <header><div class="wrap masthead">
+    <svg class="brand" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14"/><rect x="9" y="14" width="30" height="21" rx="4"/><path d="m10 16 14 11 14-11"/><path class="heart" d="M24 33 17 26C12 20 20 16 24 21 28 16 36 20 31 26Z"/></svg>
+    <div><h1>HRE Mailgenerator</h1><p>Rückfragen zu Selbstauskünften</p></div>
+    
+  </div>
+  <nav class="wrap workspaces" aria-label="Arbeitsbereiche">
+    <button id="open-generator" aria-pressed="true">E-Mail erstellen</button>
+    <button id="open-management" aria-pressed="false" disabled>Vorlagen verwalten</button>
+  </nav></header>
+  <div class="wrap" id="loading" role="alert">Vorlagen werden geladen. Falls dieser Hinweis bleibt, bitte JavaScript und die lokalen Dateien prüfen.</div>
+  <main class="wrap" hidden>
+    <div class="toolbar">
+      <label for="template">Vorlage</label><select id="template" autocomplete="off"></select>
+      <a href="#preview">Zur E-Mail ↓</a>
+      <button id="reset" class="quiet"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>Neue Selbstauskunft</button>
+    </div>
+    <div class="columns">
+      <fieldset id="inputs" aria-label="Zusammenstellen">
+        <section class="card" id="personal">
+          <h2><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>Persönliche Angaben</h2>
+        </section>
+        <section class="card" id="blocks">
+          <h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 6 2 2 4-5M2 14l2 2 4-5M11 6h11M11 14h11M11 21h11"/></svg>Textbausteine</h2>
+        </section>
+        <section class="card">
+          <h2><label for="custom">Weitere individuelle Rückfragen</label></h2>
+          <textarea id="custom" rows="5" autocomplete="off" aria-describedby="question-error" placeholder="Hier kannst du zusätzliche Fragen oder Hinweise ergänzen …"></textarea>
+          <p class="error" id="question-error"></p>
+        </section>
+      </fieldset>
+      <section id="preview" class="card" tabindex="-1" aria-labelledby="title">
+        <div class="preview-head">
+          <h2><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg><span id="title">E-Mail-Vorschau</span></h2>
+          <span id="count" role="status"></span>
+        </div>
+        <p id="hint" hidden>Du bearbeitest die E-Mail individuell. Änderungen an den Textbausteinen sind erst nach dem Zurückwechseln zur automatischen Zusammenstellung möglich.</p>
+        <textarea id="mail" aria-labelledby="title" aria-describedby="hint" autocomplete="off" readonly></textarea>
+        <div class="actions">
+          <button id="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="14" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/></svg>E-Mail kopieren</button>
+          <button id="edit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21l5-1L21 7a2 2 0 0 0-4-4L4 16ZM14 6l4 4"/></svg><span>E-Mail individuell bearbeiten</span></button>
+        </div>
+        <div id="status" role="status" aria-atomic="true"></div>
+      </section>
+    </div>
+    <footer>Die Angaben bleiben lokal im Browser. Die Signatur ergänzt du in Strato.</footer>
+  </main>
+  <section id="management" hidden aria-label="Vorlagenverwaltung">
+    <div class="mg-bar">
+      <span>Lokal · keine Zugriffssperre</span>
+      <span id="store-state" role="status"></span>
+      <div id="store-actions" class="mg-row"></div>
+    </div>
+    <p class="mg-privacy">Nur allgemeine Vorlagentexte und Hinweise speichern. Keine Angaben aus konkreten Selbstauskünften eintragen.</p>
+    <div id="mg-notice" role="alert"></div>
+    <div class="mg-layout">
+      <nav id="mg-nav" aria-label="Verwaltung"></nav>
+      <div id="mg-page" tabindex="-1"></div>
+    </div>
+  </section>
+</body>
+</html>

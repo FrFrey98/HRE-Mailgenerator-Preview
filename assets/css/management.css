@@ -1,0 +1,47 @@
+.workspaces, .mg-row, .mg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.workspaces { gap: .25rem; }
+.workspaces button { border: 0; border-bottom: 3px solid transparent; border-radius: .6rem .6rem 0 0; }
+.workspaces button[aria-pressed=true] { border-color: var(--primary); color: var(--primary); }
+#management { width: min(96%, 1600px); margin: 1rem auto 4rem; overflow-wrap: anywhere; }
+.mg-bar { justify-content: space-between; font-size: .9rem; font-weight: 600; }
+.mg-privacy { margin-block: .4rem 1.15rem; color: var(--muted); font-size: .9rem; }
+#mg-notice:not(:empty) { padding: .8rem 1rem; border-left: 4px solid var(--primary); background: var(--tint); margin-bottom: 1rem; }
+.mg-layout { display: flex; gap: var(--gap); align-items: flex-start; }
+#mg-nav { display: grid; width: 14rem; gap: .25rem; position: sticky; top: 1rem; }
+#mg-nav button { border-color: transparent; background: transparent; justify-content: flex-start; }
+#mg-nav button:hover { background: white; }
+#mg-nav button[aria-pressed=true] { color: var(--hover); background: var(--tint); border-color: var(--primary); }
+#mg-page { min-width: 0; flex: 1; }
+#mg-page > :not(:first-child), #management dialog > * + * { margin-top: 1rem; }
+#mg-nav:not([hidden]) + #mg-page { padding: var(--pad); background: white; border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
+#mg-page > h2 { font-size: 1.45rem; }
+#mg-page > h3, .mg-grid h3 { margin-bottom: .35rem; }
+.mg-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.mg-grid .card { margin: 0; display: flex; flex-direction: column; gap: .6rem; align-self: start; }
+.mg-grid .card h3 { margin: 0; }
+.mg-grid small { color: var(--muted); }
+.mg-grid strong { color: var(--hover); }
+.mg-field { display: grid; gap: .35rem; max-width: 48rem; font-weight: 600; }
+.mg-field :is(select,input,textarea) { min-width: 0; font-weight: 400; }
+.mg-check { display: flex; gap: .5rem; align-items: baseline; }
+.mg-row > * { min-width: 0; }
+.mg-row input[type=search] { flex: 1; }
+#mg-page > details, .mg-grid details { padding-block: .6rem; border-top: 1px solid var(--line); }
+#management summary { font-weight: 600; color: var(--hover); cursor: pointer; padding: .55rem .1rem; }
+#management details > button { margin-top: .5rem; }
+#management button.mg-primary { background: var(--primary); border-color: var(--primary); color: white; }
+#management button.mg-primary:hover { background: var(--hover); }
+#management button:disabled, .workspaces button:disabled { opacity: .58; cursor: not-allowed; }
+#management dialog { border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: var(--radius); max-width: min(94vw, 36rem); color: var(--ink); padding: var(--pad); }
+#management dialog::backdrop { background: rgb(29 41 56 / 52%); }
+@media (max-width: 65rem), (max-height: 34rem) {
+  .mg-layout { display: block; }
+  #mg-nav { display: flex; width: 100%; gap: .25rem; flex-wrap: wrap; position: static; margin-bottom: .75rem; }
+}
+@media (max-width: 40rem) {
+  .workspaces button { font-size: .86rem; padding-inline: .5rem; }
+  #management { width: 94%; }
+  #mg-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #mg-nav button { font-size: .9rem; padding: .5rem; }
+  .mg-row input[type=search] { flex-basis: 100%; }
+}

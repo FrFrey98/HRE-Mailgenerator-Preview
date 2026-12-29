@@ -1,0 +1,22 @@
+main, .generator-test { overflow-wrap: anywhere; }
+.generator-notice { margin-bottom: 1rem; padding: .75rem 1rem; border-radius: var(--small); color: var(--hover); background: var(--tint); }
+.generator-help { display: block; clear: both; font-size: .9rem; font-weight: 400; color: var(--muted); }
+:is(main, .generator-test) .field :is(select, input[type=date]) { display: block; width: 100%; margin-top: .45rem; font-weight: 400; }
+:is(main, .generator-test) .field .option { font-weight: 400; }
+:is(main, .generator-test) :is(legend, .option span, .toolbar select) { min-width: 0; max-width: 100%; }
+:is(#blocks, .generator-blocks) fieldset.field { clear: both; border: 0; padding: 0; }
+.generator-test { min-width: 0; container-type: inline-size; }
+.generator-test .generator-group { padding-top: .45rem; margin-top: 1.2rem; }
+.generator-test .generator-group + .generator-group { border-top: 1px solid var(--line); }
+.generator-inputs:disabled { color: var(--muted); }
+.generator-preview { position: sticky; top: 1rem; display: flex; flex-direction: column; min-height: 33rem; height: min(80rem, 80dvh); padding: 0; }
+.generator-hint { background: var(--tint); padding: .65rem var(--pad); }
+.generator-mail { margin: 0; flex: 1; min-height: 10rem; resize: none; border: none; padding: var(--pad); line-height: 1.65; outline-offset: -4px; }
+.generator-status:not(:empty) { padding: 0 var(--pad) 1rem; }
+:is(#status, .generator-status):not(:empty) { max-height: 10rem; overflow: auto; }
+@container (max-width: 56rem) {
+  .generator-test .columns { grid-template-columns: minmax(0, 1fr); }
+  .generator-test .toolbar a { display: inline; }
+  .generator-preview { position: static; height: auto; min-height: 0; }
+  .generator-mail { flex: none; height: 55dvh; }
+}

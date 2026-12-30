@@ -131,6 +131,31 @@ HRE.installProperties = function installProperties(p) {
         control(root, 'Name der Vorlage', 'name');
         control(root, 'Sprache', 'language', '', [['de', 'Deutsch'], ['en', 'Englisch']]);
         control(root, 'Nach Freigabe aktiv', 'active', 'checkbox');
+        const selection = HRE.selection;
+        const bound = Boolean(p.t.preselection);
+        const eligible = selection.supportsProfile(p.t);
+        const explanation = bound
+          ? selection.compatible(p.t)
+            ? 'Vorauswahl für Hundeadoption ist eingerichtet. Prüfe im Testmodus, ob die Regeln zu deinen Texten passen.'
+            : 'Das gebundene Paket ist mit dieser Vorlage nicht kompatibel. Die Erstellung bleibt manuell.'
+          : eligible
+          ? 'Vorauswahl für die deutsche Hundeadoption ist möglich. Die bisherige Freigabe bleibt unverändert.'
+          : 'Für die Vorauswahl sind die zwölf aktiven Bausteine, passenden Felder und Auswahlgruppen der deutschen Systemvorlage erforderlich.';
+        root.append(el('p', '', explanation));
+        if (bound || eligible) {
+          const action = bound ? 'Vorauswahl deaktivieren' : 'Vorauswahl aktivieren';
+          root.append(btn(action, () => p.ask(
+            action + '?',
+            (bound ? 'Die Paketbindung wird aus dem Entwurf entfernt.' :
+              'Das Paket für Hundeadoption schlägt anhand der Antworten Textbausteine vor. Prüfe vor der Freigabe, ob die Regeln zu den Texten passen.') +
+              ' Bisherige Prüfbestätigungen müssen erneuert werden. Erst die Freigabe ändert die Vorlage für neue Mails.',
+            action,
+            () => p.change(() => {
+              if (bound) delete p.t.preselection;
+              else p.t.preselection = selection.profile;
+            }),
+          )));
+        }
         control(details('Interne Notiz'), 'Keine Falldaten', 'note', 'textarea');
       }
       root.append(el('h3', '', 'Allgemeine Eingabefelder'));

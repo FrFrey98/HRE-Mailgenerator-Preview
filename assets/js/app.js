@@ -16,7 +16,7 @@
     notice.setAttribute('role', 'status');
     root.querySelector('.toolbar').after(notice);
     let catalog, template, fields, state, result, samples, selection;
-    let system, usingSystem, timer, revision = 0, attempted = false, started = false;
+    let systems = [], usingSystem, fallback, timer, revision = 0, attempted = false, started = false;
 
     function notify(message = '', type = '') {
       clearTimeout(timer);
@@ -60,24 +60,33 @@
       edit.querySelector('span').textContent = editing ? 'Zurück zur Zusammenstellung' : 'E-Mail individuell bearbeiten';
     }
 
-    const latest = () => catalog.find(item => item.id === template?.id);
+    // Vereinsvorlagen können dieselbe ID wie eine Systemvorlage besitzen.
+    const keyOf = item => systems.includes(item) ? `:system:${item.id}` : item.id;
+    const latest = () => catalog.find(item => item.id === template?.id && systems.includes(item) === usingSystem);
+    const preferClub = () => fallback && !systems.includes(catalog[0]);
+    const pinned = () => preferClub() || JSON.stringify(latest()) !== JSON.stringify(template);
+    const nextCase = () => preferClub() ? catalog[0] : latest() ?? catalog[0];
     const title = item => `${item.name || 'Ohne Namen'} · ${item.language.toUpperCase()} · Version ${item.version}`;
     function updatePicker() {
       const current = latest();
-      const pinned = usingSystem !== system || JSON.stringify(current) !== JSON.stringify(template);
+      const retained = pinned();
       picker.replaceChildren();
-      if (pinned) {
+      if (retained) {
         const option = new Option(`${title(template)} (laufende Mail)`, '');
         option.disabled = true;
         picker.add(option);
       }
-      for (const item of catalog) picker.add(new Option(title(item), item.id));
-      picker.value = pinned ? '' : template.id;
+      for (const item of catalog) {
+        const label = systems.includes(item) ? `Systemvorlage · ${title(item)}` : title(item);
+        picker.add(new Option(label, keyOf(item)));
+      }
+      picker.value = retained ? '' : keyOf(current);
       const messages = [];
       if (test) messages.push('Testmodus · Nur fiktive Angaben verwenden. Änderungen bleiben im Test, Kopieren ist deaktiviert.');
       if (usingSystem) messages.push('Ungeprüfte Systemvorlage – nur zur Erprobung. Unter „Vorlagen verwalten“ Vereinsvorlagen erstellen oder importieren.');
-      if (pinned) {
-        messages.push(current ? `Für neue Selbstauskünfte ist Version ${current.version} verfügbar.` :
+      if (retained) {
+        messages.push(preferClub() ? 'Für neue Selbstauskünfte ist eine Vereinsvorlage verfügbar.' :
+          current ? `Für neue Selbstauskünfte ist Version ${current.version} verfügbar.` :
           'Diese Vorlage ist für neue Selbstauskünfte nicht mehr aktiv.');
         messages.push(`Die laufende Mail bleibt bei Version ${template.version}.`);
       }
@@ -88,7 +97,8 @@
     function start(next, focus = true, initial) {
       selection?.dispose();
       template = next;
-      usingSystem = system;
+      usingSystem = systems.includes(next);
+      fallback = usingSystem && systems.includes(catalog[0]);
       updatePicker();
       state = app.newState(template.id);
       fields = app.renderInputs(template, $, prefix);
@@ -111,7 +121,7 @@
         app.restoreInputs(state, fields, $);
       }
       selection = app.selection.attach({ root, $, template, test, initial,
-        pinned: () => !test && (usingSystem !== system || JSON.stringify(latest()) !== JSON.stringify(template)),
+        pinned: () => !test && pinned(),
         apply(next) {
           if (state.editor) return;
           samples = undefined;
@@ -131,12 +141,11 @@
       if (focus) inputs.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus();
     }
 
-    function setTemplates(items, fallback) {
-      catalog = items;
-      system = fallback;
-      const current = latest();
-      if (!started && !state?.editor && !selection?.active() && (usingSystem !== system || JSON.stringify(current) !== JSON.stringify(template))) {
-        start(current ?? catalog[0], false, testOptions?.initialState);
+    function setTemplates(items, systemItems = []) {
+      systems = systemItems;
+      catalog = [...items, ...systems];
+      if (!template || (!started && !state?.editor && !selection?.active() && pinned())) {
+        start(nextCase(), false, testOptions?.initialState);
       } else updatePicker();
     }
 
@@ -193,12 +202,12 @@
       (!selection?.active() && !app.hasInput(state) && !fields.some(field => field.input.validity?.badInput)) ||
       confirm('Alle Eingaben und Änderungen für diese Selbstauskunft verwerfen?');
     $('reset').onclick = () => {
-      const reset = () => start(latest() ?? catalog[0]);
+      const reset = () => start(nextCase());
       if (testOptions?.discard && app.isDirty(state)) testOptions.discard(reset);
       else if (canReset()) reset();
     };
     picker.onchange = () => {
-      const next = catalog.find(item => item.id === picker.value);
+      const next = catalog.find(item => keyOf(item) === picker.value);
       if (next && canReset()) start(next);
       else updatePicker();
     };
@@ -212,7 +221,7 @@
       window.addEventListener('pageshow', event => {
         if (!event.persisted || !state) return;
         if (canReset()) {
-          start(latest() ?? catalog[0]);
+          start(nextCase());
           return;
         }
         clearCopyStatus();
@@ -245,7 +254,7 @@
       root.querySelector('.generator-preview').focus();
     };
     const instance = generator(root, prefix, options);
-    instance.setTemplates([structuredClone(template)], false);
+    instance.setTemplates([structuredClone(template)]);
     return instance.isDirty;
   }
 
@@ -253,7 +262,7 @@
   let systemTemplates, pending = [];
   function setCatalog(items) {
     pending = structuredClone(items.filter(item => item.active));
-    if (systemTemplates) applyCatalog(pending.length ? pending : systemTemplates, !pending.length);
+    if (systemTemplates) applyCatalog(pending, systemTemplates);
   }
   Object.assign(app, { setCatalog, mountTest });
 

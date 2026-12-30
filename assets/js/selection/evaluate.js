@@ -80,10 +80,10 @@
     }
     const first = f.first.raw;
     if (
-      first.length <= 60 && /^\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*$/u.test(first) &&
+      f.first.kind === 'found' && first.length <= 60 && /^\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*$/u.test(first) &&
       !/^(?:unbekannt|keine?|nein|ja|frau|herr|xxx|test)$/i.test(first)
     ) values.vorname = first;
-    const home = f.home.answer.replace(/\n/g, ' ').replace(/^(?:wohnung|haus) \((zur miete|eigentum)\)$/, '$1');
+    const home = f.home.answer.split('\n').filter(line => line !== 'hof').join(' ').replace(/^(?:wohnung|haus) \((zur miete|eigentum)\)$/, '$1');
     const rent =
       /^(?:(?:haus|wohnung|mietwohnung|einfamilienhaus|ich wohne|ich lebe) )?(?:zur miete|miete|gemietet|mietwohnung|miethaus)$/
         .test(home);
@@ -123,7 +123,7 @@
     const ages = split(ageText);
     const known = ages.length > 0 && ages.every((v) => /^\d{1,2}$/.test(v));
     const mentions = /\b(?:kind|kinder|enkelkinder)\b/.test(household);
-    const absent = /^(?:nein|allein|ich lebe allein|keine kinder|nur erwachsene)$/.test(household);
+    const absent = /^(?:nein|alleine?|(?:nein,? )?ich lebe alleine?|keine kinder|nur erwachsene)$/.test(household);
     const kids = (mode, reason, kind) => put('kinder', mode, reason, ['household', 'children', 'ages'], kind);
     if (
       (absent || count === 0) && (count > 0 || ages.length || mentions && !absent) ||
@@ -143,7 +143,11 @@
       kids('check', 'Alter oder Haushaltszugehörigkeit der Kinder prüfen.');
     } else missing('kinder', 'children');
 
-    const pets = split(f.pets.answer);
+    const pets = split(f.pets.answer).map((value) => {
+      if (value === 'katze/n') return 'katzen';
+      if (value === 'hund/e') return 'hunde';
+      return value;
+    });
     const noPets = /^(nein|keine|keine haustiere|keine tiere|aktuell keine haustiere)$/.test(f.pets.answer);
     const otherPets = /^(andere|sonstige|andere tiere|kaninchen|vögel|pferde|hamster|meerschweinchen)$/;
     const animalTypes = [['hunde', 'dogs', /^(?:ja,? )?(?:[1-9]\d? )?(hund|hunde|hündin|rüde)$/], [

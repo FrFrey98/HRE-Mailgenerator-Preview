@@ -5,10 +5,18 @@
     const entry = document.createElement('div');
     entry.className = 'sa-entry';
     root.querySelector('.columns').before(entry);
+    const start = document.createElement('button');
+    start.className = 'sa-start';
+    start.textContent = 'Selbstauskunft einfügen';
     if (!p.compatible(template)) {
-      entry.textContent = template.preselection
-        ? 'Die Vorauswahl passt nicht zu dieser Vorlagenversion. Bitte die Bausteine manuell auswählen.'
-        : 'Vorlage ohne Vorauswahl · Angaben und Bausteine manuell auswählen.';
+      start.disabled = true;
+      const info = document.createElement('span');
+      const canEnable = !template.preselection && p.supportsProfile(template);
+      info.textContent = canEnable
+        ? 'Vorlage ohne Vorauswahl. Im Entwurf unter „Vorlageneinstellungen“ die Vorauswahl aktivieren und die Vorlage erneut freigeben.'
+        : 'Diese Vorlagenversion passt nicht zur Vorauswahl für Hundeadoption. Bitte manuell auswählen.';
+      if (!test) info.append(' Alternativ oben unter „Vorlage“ die Systemvorlage wählen.');
+      entry.append(start, info);
       return null;
     }
     let current = p.empty(), dialog, acknowledged = false;
@@ -16,11 +24,9 @@
       current.manual = [...new Set(initial.selectedBlockIds.flatMap(p.groupOf))];
       current.touched = Object.keys(initial.variables);
     }
-    const start = document.createElement('button'), review = document.createElement('button');
+    const review = document.createElement('button');
     const info = document.createElement('span');
     info.setAttribute('role', 'status');
-    start.className = 'sa-start';
-    start.textContent = 'Selbstauskunft einfügen';
     review.className = 'sa-review';
     review.textContent = 'Auswertung prüfen';
     entry.append(start, info, review);

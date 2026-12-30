@@ -16,8 +16,9 @@
     'allein_sein',
     'andere_organisation',
   ];
-  function compatible(t) {
-    if (t.preselection !== profile || t.language !== 'de' || t.blocks.length !== ids.length) return false;
+  const compatible = t => t.preselection === profile && supportsProfile(t);
+  function supportsProfile(t) {
+    if (t.language !== 'de' || t.blocks.length !== ids.length) return false;
     const name = t.variables[0];
     if (
       t.variables.length !== 1 || name.id !== 'vorname' || name.type !== 'text' || name.when || name.min != null ||
@@ -157,5 +158,5 @@
       inputSource: 'parser',
     };
   }
-  Object.assign(p, { profile, compatible, empty, choose, changeField, propose, toInputs, groupOf, hasCase });
+  Object.assign(p, { profile, compatible, supportsProfile, empty, choose, changeField, propose, toInputs, groupOf, hasCase });
 })(globalThis.HRE.selection, globalThis.HRE);

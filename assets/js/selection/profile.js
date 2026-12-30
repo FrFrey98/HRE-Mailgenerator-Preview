@@ -50,6 +50,14 @@
       if (!partial) break;
     }
   }
+  // Nur eine abgegrenzte Formularzeile auswerten, nie die Adresse als Fundstelle übernehmen.
+  function personalFirst(lines, i) {
+    if (!/^(?:straße|strasse)\s*:?$/iu.test(lines[i + 2] ?? '')) return;
+    const name = /^(?:Herr|Frau) (\p{L}[\p{L}\p{M}’'-]*) (\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*)$/iu
+      .exec(lines[i + 1]);
+    if (!name || [name[1], name[2]].some(part => /^(?:dr|prof|dipl|ing|und|oder|herr|frau|familie|von|van)$/i.test(part))) return;
+    return name[1];
+  }
   function read(text) {
     if (text.length > 200000) throw Error('Höchstens 200.000 Zeichen einfügen. Der Text wurde nicht gekürzt.');
     if (
@@ -58,12 +66,18 @@
     ) throw Error('E-Mail-Quelltext erkannt. Bitte den sichtbaren Nachrichteninhalt aus Strato kopieren.');
     const lines = text.normalize('NFC').replace(/\r\n?/g, '\n').split('\n').map(clean).filter(Boolean);
     const answers = new Map();
-    let current, starts = 0;
+    let current, starts = 0, personalSections = 0, first;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (/^ausgefülltes formular\s*:?$/i.test(line)) {
         starts++;
         current = null;
+        continue;
+      }
+      if (/^persönliche angaben\s*:?$/iu.test(line)) {
+        personalSections++;
+        current = null;
+        first = personalFirst(lines, i);
         continue;
       }
       const hit = match(lines, i);
@@ -82,7 +96,7 @@
       else if (current) current.push(line);
     }
     const repeated = [...answers.values()].filter((parts) => parts.length > 1).length;
-    if (starts > 1 || repeated >= 2 || answers.get('first')?.length > 1) {
+    if (starts > 1 || personalSections > 1 || repeated >= 2 || answers.get('first')?.length > 1) {
       throw Error(
         'Mehrere Selbstauskünfte oder wiederholte Abschnitte erkannt. Bitte nur einen Fragebogen einfügen.',
       );
@@ -102,6 +116,11 @@
       throw Error(
         'Hundeadoption nicht sicher erkannt. Bitte den vollständigen Fragebogen mit Fragen und Antworten einfügen.',
       );
+    }
+    if (first) {
+      const explicit = answers.get('first');
+      if (!explicit) answers.set('first', [[first]]);
+      else if (explicit[0].join('\n') !== first) explicit.push([first]);
     }
     const fields = {};
     for (const [key, label] of Object.entries(questions)) {

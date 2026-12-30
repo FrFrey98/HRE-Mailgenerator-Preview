@@ -15,7 +15,7 @@
     notice.className = 'generator-notice';
     notice.setAttribute('role', 'status');
     root.querySelector('.toolbar').after(notice);
-    let catalog, template, fields, state, result, samples;
+    let catalog, template, fields, state, result, samples, selection;
     let system, usingSystem, timer, revision = 0, attempted = false, started = false;
 
     function notify(message = '', type = '') {
@@ -34,6 +34,7 @@
     function updatePreview() {
       clearCopyStatus();
       app.readInputs(state, fields, template, $, samples);
+      selection?.sync(state);
       result = app.generateEmail({ template, ...state });
       for (const field of fields) {
         if (field.input.validity?.badInput) result.errors.unshift({
@@ -53,6 +54,7 @@
       const editing = Boolean(state.editor);
       picker.disabled = editing || test;
       inputs.disabled = editing;
+      selection?.editing(editing);
       mail.readOnly = $('hint').hidden = !editing;
       $('title').textContent = editing ? 'Individuell bearbeiten' : 'E-Mail-Vorschau';
       edit.querySelector('span').textContent = editing ? 'Zurück zur Zusammenstellung' : 'E-Mail individuell bearbeiten';
@@ -84,6 +86,7 @@
     }
 
     function start(next, focus = true, initial) {
+      selection?.dispose();
       template = next;
       usingSystem = system;
       updatePicker();
@@ -107,6 +110,19 @@
         }
         app.restoreInputs(state, fields, $);
       }
+      selection = app.selection.attach({ root, $, template, test, initial,
+        pinned: () => !test && (usingSystem !== system || JSON.stringify(latest()) !== JSON.stringify(template)),
+        apply(next) {
+          if (state.editor) return;
+          samples = undefined;
+          started = true;
+          attempted = false;
+          Object.assign(state, next);
+          app.restoreInputs(state, fields, $);
+          updatePreview();
+          mail.scrollTop = 0;
+        }
+      });
       started = false;
       attempted = test && (!testOptions || Boolean(samples));
       displayMode();
@@ -119,7 +135,7 @@
       catalog = items;
       system = fallback;
       const current = latest();
-      if (!started && !state?.editor && (usingSystem !== system || JSON.stringify(current) !== JSON.stringify(template))) {
+      if (!started && !state?.editor && !selection?.active() && (usingSystem !== system || JSON.stringify(current) !== JSON.stringify(template))) {
         start(current ?? catalog[0], false, testOptions?.initialState);
       } else updatePicker();
     }
@@ -139,8 +155,9 @@
       return false;
     }
 
-    inputs.addEventListener('input', () => {
+    inputs.addEventListener('input', event => {
       if (state && !state.editor) {
+        selection?.manual(event.target, fields);
         started = true;
         updatePreview();
       }
@@ -148,6 +165,7 @@
     mail.addEventListener('input', () => {
       if (!state.editor) return;
       state.editor.text = mail.value;
+      selection?.changed();
       clearCopyStatus();
     });
     function switchMode(confirmed = false) {
@@ -164,7 +182,7 @@
       else switchMode();
     };
     if (!test) $('copy').onclick = async () => {
-      if (!validDraft()) return;
+      if (!validDraft() || (selection && !selection.allowCopy())) return;
       const request = ++revision;
       const copied = await app.copyMail(mail);
       if (request !== revision) return;
@@ -172,7 +190,7 @@
       else notify('Kopieren nicht möglich. Bitte den markierten Text manuell kopieren (Strg+C oder ⌘C).', 'error');
     };
     const canReset = () => test ? !app.isDirty(state) || confirm('Individuelle Teständerungen verwerfen?') :
-      (!app.hasInput(state) && !fields.some(field => field.input.validity?.badInput)) ||
+      (!selection?.active() && !app.hasInput(state) && !fields.some(field => field.input.validity?.badInput)) ||
       confirm('Alle Eingaben und Änderungen für diese Selbstauskunft verwerfen?');
     $('reset').onclick = () => {
       const reset = () => start(latest() ?? catalog[0]);
@@ -186,7 +204,7 @@
     };
     if (!test) {
       window.addEventListener('beforeunload', event => {
-        if (state && app.isDirty(state)) {
+        if (state && (app.isDirty(state) || selection?.active())) {
           event.preventDefault();
           event.returnValue = true;
         }
@@ -204,7 +222,7 @@
         mail.value = state.editor?.text ?? result.text;
       });
     }
-    return { setTemplates, isDirty: () => Boolean(state && app.isDirty(state)) };
+    return { setTemplates, isDirty: () => Boolean(state && (app.isDirty(state) || selection?.dirty())) };
   }
 
   function mountTest(container, template, options) {
@@ -243,7 +261,7 @@
     const loading = document.getElementById('loading');
     try {
       const templates = await app.getTemplates();
-      systemTemplates = templates.map(item => app.migrateTemplate(item));
+      systemTemplates = templates.map(app.prepareSystem);
       setCatalog(pending);
       loading.hidden = true;
       main.hidden = false;

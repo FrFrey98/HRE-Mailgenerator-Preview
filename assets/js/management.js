@@ -3,7 +3,7 @@
   const root = $('management'), nav = $('mg-nav'), page = $('mg-page');
   const generator = document.querySelector('main');
   const [source] = await app.getTemplates();
-  const system = app.migrateTemplate(source);
+  const system = app.prepareSystem(source);
   const privacy = 'Nur allgemeine Vorlagendaten weitergeben. Vor der Weitergabe auf personenbezogene Angaben prüfen.';
   const states = { editing: 'In Bearbeitung', review: 'Zur Prüfung', returned: 'Überarbeitung erforderlich' };
   const events = app.eventLabels;

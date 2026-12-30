@@ -108,7 +108,7 @@
       const when = fields.get(id)?.when;
       if (when) used.add(when.field);
     }
-    return signature([template.language, block.review ?? 'none', block.text, block.conditions ?? [],
+    return signature([template.language, template.preselection, block.review ?? 'none', block.text, block.conditions ?? [],
       [...used].sort().map(id => fields.get(id))]);
   }
 
@@ -164,6 +164,7 @@
     }
     add('template', 'Vorlage', {
       Name: template.name, Sprache: template.language === 'en' ? 'Englisch' : 'Deutsch', Aktiv: template.active,
+      Vorauswahl: template.preselection ?? 'Manuell',
       Einleitung: template.introduction, Abschluss: template.closing, 'Interne Notiz': template.note
     });
     add('custom', 'Individuelle Rückfragen', {

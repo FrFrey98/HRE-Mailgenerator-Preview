@@ -40,13 +40,20 @@
   <script defer src="assets/js/editor/preview.js"></script>
   <script defer src="assets/js/editor/review.js"></script>
   <script defer src="assets/js/designer.js"></script>
+  <link rel="stylesheet" href="assets/css/selection.css">
+  <script defer src="assets/js/selection/profile.js"></script>
+  <script defer src="assets/js/selection/evaluate.js"></script>
+  <script defer src="assets/js/selection/case.js"></script>
+  <script defer src="assets/js/selection/examples.js"></script>
+  <script defer src="assets/js/selection/dialog.js"></script>
+  <script defer src="assets/js/selection/controller.js"></script>
   <script defer src="assets/js/app.js"></script>
   <script defer src="assets/js/files.js"></script>
   <script defer src="assets/js/management.js"></script>
   <meta name="robots" content="noindex, nofollow">
 </head>
 <body spellcheck="false">
-  <aside class="trial"><strong>Testversion · 0.3-dev · Stand 29.12.2026</strong> Bitte nur fiktive Daten verwenden. Vereinsvorlagen bleiben lokal in diesem Browser.</aside>
+  <aside class="trial"><strong>Testversion · 0.5-dev · Stand 30.12.2026</strong> Bitte nur fiktive Daten verwenden. Vereinsvorlagen bleiben lokal in diesem Browser.</aside>
   <header><div class="wrap masthead">
     <svg class="brand" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14"/><rect x="9" y="14" width="30" height="21" rx="4"/><path d="m10 16 14 11 14-11"/><path class="heart" d="M24 33 17 26C12 20 20 16 24 21 28 16 36 20 31 26Z"/></svg>
     <div><h1>HRE Mailgenerator</h1><p>Rückfragen zu Selbstauskünften</p></div>
@@ -57,6 +64,26 @@
     <button id="open-management" aria-pressed="false" disabled>Vorlagen verwalten</button>
   </nav></header>
   <div class="wrap" id="loading" role="alert">Vorlagen werden geladen. Falls dieser Hinweis bleibt, bitte JavaScript und die lokalen Dateien prüfen.</div>
+  <template id="sa-shell">
+    <dialog class="sa-dialog" aria-labelledby="sa-heading">
+      <div class="sa-panel">
+        <div class="sa-bar top"><div><small id="sa-step"></small><h2 id="sa-heading"></h2></div><button id="sa-close" aria-label="Abbrechen und schließen">×</button></div>
+        <div id="sa-body" tabindex="-1">
+          <section id="sa-paste">
+            <p>Kopiere den sichtbaren Fragebogen mit den Antworten, nicht den technischen E-Mail-Quelltext. Bitte nur fiktive Daten verwenden.</p>
+            <div id="sa-samples" hidden><label for="sa-example">Beispiel ausprobieren</label><select id="sa-example" autocomplete="off"><option value="">Fiktiven Fall auswählen …</option></select></div>
+            <label for="sa-source">Selbstauskunft</label><textarea id="sa-source" rows="9" autocomplete="off" spellcheck="false" placeholder="Fragen und Antworten hier einfügen …"></textarea>
+            <div class="sa-bar"><small id="sa-length"></small><button id="sa-clear">Text leeren</button></div>
+            <div id="sa-modeBox"><label for="sa-mode">Wie möchtest du fortfahren?</label><select id="sa-mode" autocomplete="off"><option value="">Bitte auswählen …</option><option value="add">Dieselbe Bearbeitung ergänzen</option><option value="repeat">Dieselbe Selbstauskunft erneut auswerten</option><option value="new">Neuen Fall beginnen</option></select></div>
+            <label for="sa-region">Bundesland manuell angeben</label><select id="sa-region" autocomplete="off"><option value="">Noch nicht geprüft</option><option value="NW">Nordrhein-Westfalen</option><option value="NI">Niedersachsen</option><option value="other">Anderes Bundesland / Ausland</option></select>
+            <p>Auswertung nur in diesem Tab. Nach der Übernahme bleiben nur benötigte Angaben und kurze Fundstellen bis zum Fallwechsel erhalten.</p>
+          </section>
+          <section id="sa-results" hidden></section>
+        </div>
+        <div class="bottom"><p id="sa-error" role="alert"></p><div class="sa-bar"><button id="sa-back">Abbrechen</button><button class="primary" id="sa-next">Auswerten und prüfen →</button></div></div>
+      </div>
+    </dialog>
+  </template>
   <main class="wrap" hidden>
     <div class="toolbar">
       <label for="template">Vorlage</label><select id="template" autocomplete="off"></select>

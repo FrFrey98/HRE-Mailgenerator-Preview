@@ -46,7 +46,8 @@
     record(t, 'Vorlage', {
       schemaVersion: choice(version), id, name: label, version: label, active: bool, language: choice('de', 'en'),
       introduction: text, closing: text, categories: list(100), blocks: list(500), variables: list(250)
-    }, legacy ? {} : { note, conditions: list(250), custom: object });
+    }, legacy ? {} : { note, conditions: list(250), custom: object,
+      preselection: value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}@[1-9]\d{0,5}$/.test(value) });
     if (t.custom) record(t.custom, 'Individuelle Rückfragen', {}, {
       enabled: bool, label, placeholder: note, required: bool, alone: bool, position: reference
     });
@@ -379,6 +380,9 @@
     try { assertShape(t); } catch (e) {
       error(e.target ?? 'general', e.message);
       return findings;
+    }
+    if (t.preselection && app.selection && !app.selection.compatible(t)) {
+      report('warning', 'general', 'Vorauswahl nicht kompatibel. Diese Vorlage bleibt manuell nutzbar.');
     }
     if (!present(t.name)) error('general', 'Vorlagennamen ergänzen.');
     if (!present(t.version)) error('general', 'Inhaltsversion ergänzen.');

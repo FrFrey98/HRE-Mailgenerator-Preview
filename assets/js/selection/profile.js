@@ -14,7 +14,14 @@
       'Liegt eine schriftliche Einverständniserklärung deiner Vermieterin oder deines Vermieters zur Hundehaltung vor?',
     time: 'Wie lange wird dein Hund täglich alleine sein?',
     leave: 'Planst du Urlaub für die Ankunft und Eingewöhnungszeit zu nehmen? Wenn ja, wie lange?',
+    pickup:
+      'Ist es dir möglich den Hund an einem zentralen Treffpunkt mit deinem Fahrzeug, einer Begleitperson, Hundebox, Halsband und Leine abzuholen? (Der Hund kommt mit Sicherheitsgeschirr in Deutschland an).',
+    move: 'Ist in naher Zukunft ein Umzug geplant? Oder Umbaumaßnahmen bzw. größere Renovierungsarbeiten?',
+    care:
+      'Könntest du im Fall einer Erkrankung, eines Urlaubs oder eines unvorhergesehenen Ereignisses den Hund anderweitig unterbringen?',
+    inquiry: 'Hast du noch Fragen oder Anregungen?',
     application: 'Hast du dich auch bei einer anderen Organisation um einen Hund beworben?',
+    organization: 'Bei welcher Organisation?',
     training: 'Planst du eine:n Hundetrainer:in bei Herausforderungen einzubeziehen?',
     trainer: 'Welche:n Trainer:in hast du bereits ins Auge gefasst?',
     certificate:
@@ -53,10 +60,25 @@
   // Nur eine abgegrenzte Formularzeile auswerten, nie die Adresse als Fundstelle übernehmen.
   function personalFirst(lines, i) {
     if (!/^(?:straße|strasse)\s*:?$/iu.test(lines[i + 2] ?? '')) return;
-    const name = /^(?:Herr|Frau) (\p{L}[\p{L}\p{M}’'-]*) (\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*)$/iu
-      .exec(lines[i + 1]);
-    if (!name || [name[1], name[2]].some(part => /^(?:dr|prof|dipl|ing|und|oder|herr|frau|familie|von|van)$/i.test(part))) return;
+    const name =
+      /^(?:Herr|Frau|Neutral|Keine Angabe) (\p{L}[\p{L}\p{M}’'-]*) (\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*)$/iu
+        .exec(lines[i + 1]);
+    if (
+      !name ||
+      [name[1], name[2]].some((part) => /^(?:dr|prof|dipl|ing|und|oder|herr|frau|familie|von|van)$/i.test(part))
+    ) return;
     return name[1];
+  }
+  // Normale Fragen beenden mehrzeilige Antworten. Die erste Zeile im Freitextfeld
+  // für Rückfragen darf aber selbst eine Frage sein.
+  function isBoundary(line, awaitingInquiry) {
+    if (line.endsWith('?') && !/^(?:ja|nein)\b/i.test(line)) {
+      return !awaitingInquiry || /^hast du alle fragen/i.test(line);
+    }
+    return /^(?:straße|strasse|plz|wohnort|land|name|nachname|e-mail(?:-adresse)?|(?:handy|festnetz)nummer|telefon|geburtsdatum(?: \(dd\.mm\.yyyy\))?|hausnummer|adresse|alter)(?:\s*:|$)/i
+      .test(line) ||
+      /^(?:beruf(?:sstatus)?(?: .*)?|name ehe-.*|bitte beschreibe .*|wenn ja, wie lange\?)\s*:?$/i.test(line) ||
+      /^(?:[\p{L} -]{2,45}:$|[>-]{2,})/u.test(line);
   }
   function read(text) {
     if (text.length > 200000) throw Error('Höchstens 200.000 Zeichen einfügen. Der Text wurde nicht gekürzt.');
@@ -66,11 +88,12 @@
     ) throw Error('E-Mail-Quelltext erkannt. Bitte den sichtbaren Nachrichteninhalt aus Strato kopieren.');
     const lines = text.normalize('NFC').replace(/\r\n?/g, '\n').split('\n').map(clean).filter(Boolean);
     const answers = new Map();
-    let current, starts = 0, personalSections = 0, first;
+    let current, starts = 0, titles = 0, personalSections = 0, first, partner = false;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (/^ausgefülltes formular\s*:?$/i.test(line)) {
-        starts++;
+      if (/^(?:ausgefülltes formular|selbstauskunft für adoptant:innen)\s*:?$/i.test(line)) {
+        if (/^ausgefülltes/i.test(line)) starts++;
+        else titles++;
         current = null;
         continue;
       }
@@ -80,23 +103,33 @@
         first = personalFirst(lines, i);
         continue;
       }
+      if (/^(?:name )?(?:ehe-\/)?lebenspartner:in\b/i.test(line)) {
+        partner = true;
+        current = null;
+        continue;
+      }
       const hit = match(lines, i);
       if (hit) {
         i += hit.n;
+        // Quform enthält ein zweites Namensfeld im bedingten Haushaltsabschnitt.
+        if (hit.key === 'first' && partner) {
+          current = null;
+          continue;
+        }
         current = hit.value ? [hit.value] : [];
         if (!answers.has(hit.key)) answers.set(hit.key, []);
         answers.get(hit.key).push(current);
-      } else if (
-        line.endsWith('?') && !/^(?:ja|nein)\b/i.test(line) ||
-        /^(?:straße|plz|wohnort|land|name|nachname|e-mail|telefon|geburtsdatum|hausnummer|alter|name ehe-.*|bitte beschreibe .*|wenn ja, wie lange\?)\s*:?$/i
-          .test(line) ||
-        /^(?:[\p{L} -]{2,45}:$|[>-]{2,})/u.test(line) ||
-        /^(?:straße|plz|wohnort|land|name|nachname|e-mail|telefon|geburtsdatum|hausnummer|adresse)\s*:/i.test(line)
-      ) current = null;
-      else if (current) current.push(line);
+        if (hit.key === 'household' && /partner/i.test(hit.value)) partner = true;
+      } else if (current) {
+        if (isBoundary(line, current === answers.get('inquiry')?.at(-1) && !current.length)) current = null;
+        else {
+          if (current === answers.get('household')?.at(-1) && /partner/i.test(line)) partner = true;
+          current.push(line);
+        }
+      }
     }
     const repeated = [...answers.values()].filter((parts) => parts.length > 1).length;
-    if (starts > 1 || personalSections > 1 || repeated >= 2 || answers.get('first')?.length > 1) {
+    if (starts > 1 || titles > 1 || personalSections > 1 || repeated >= 2 || answers.get('first')?.length > 1) {
       throw Error(
         'Mehrere Selbstauskünfte oder wiederholte Abschnitte erkannt. Bitte nur einen Fragebogen einfügen.',
       );
@@ -127,6 +160,15 @@
       const parts = answers.get(key);
       const value = parts?.[0].join('\n') ?? '';
       const kind = !parts ? 'missing' : parts.length > 1 ? 'conflict' : !value ? 'empty' : 'found';
+      // Nur den Hinweisbedarf mitnehmen, niemals den freien Fragetext als Beleg.
+      if (key === 'inquiry') {
+        const negative = /^(?:nein(?:,? danke)?|keine(?: fragen)?|nichts|nein, keine fragen|-)$/iu;
+        const present = parts?.some((lines) =>
+          lines.length && !negative.test(lines.join(' ').replace(/[.!]$/, ''))
+        );
+        fields[key] = { kind, present: Boolean(present) };
+        continue;
+      }
       const excerpt = parts
         ? label + '\n' + parts.map((lines) => lines.join('\n') || '– keine Antwort –').join(' / ')
         : '';

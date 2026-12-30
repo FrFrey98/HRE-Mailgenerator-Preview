@@ -76,5 +76,27 @@
     ['Keine automatischen Vorschläge', sample(quiet)],
     ['Technischer Quelltext', 'MIME-Version: 1.0\nContent-Type: multipart/alternative\n\n' + sample({})],
     ['Zwei Fragebögen', sample({}) + '\n\n' + sample({ first: 'Tom' })],
+    [
+      'Formular mit offenen Fragen',
+      [
+        'Selbstauskunft für Adoptant:innen',
+        'Wolke',
+        'Persönliche Angaben',
+        'Neutral Kim Beispiel',
+        'Straße',
+        'Fiktivweg',
+        sample({
+          first: null,
+          household: 'Nein, ich lebe alleine',
+          pets: 'Ja, Katze/n',
+          home: 'Miete\nHaus\nGarten',
+          permission: 'Ja',
+          leave: 'Ja, zwei Wochen',
+          time: 'höchstens zwei Stunden',
+          pickup: 'Unsicher',
+          inquiry: 'Gibt es schon einen Termin für das Kennenlernen?',
+        }),
+      ].join('\n'),
+    ],
   ];
 })(globalThis.HRE.selection);

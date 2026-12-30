@@ -37,11 +37,23 @@
   }
   function duration(answer) {
     const text = answer.toLowerCase().trim().replace(/\.$/, '');
-    if (/^(nie|gar nicht|nicht|nein|der hund wäre nicht allein|der hund ist nie alleine?|0)$/.test(text)) {
+    if (
+      /^(nie|gar nicht|überhaupt nicht|niemals|nicht|nein|der hund wäre nicht allein|der hund ist nie alleine?|0)$/
+        .test(text)
+    ) {
       return '0';
     }
     if (durationWords.has(text)) return durationWords.get(text);
-    const minutes = text.match(/^(?:(\d{1,2})\s*(?:stunden?|h|std\.?)\s*)?(\d{1,4})\s*(?:minuten?|min)$/);
+    const half = text.match(/^(\d{1,2})½\s*(?:stunden?|std|h)$/);
+    if (half) return app.normalizeDuration(String(Number(half[1]) + 0.5));
+    const range = text.match(/^([a-zäöüß]+) bis ([a-zäöüß]+) stunden$/);
+    if (range) {
+      const limits = range.slice(1).map((word) => wholeHours.indexOf(word));
+      return limits.includes(-1) ? null : app.normalizeDuration(limits.join('-'));
+    }
+    const minutes = text.match(
+      /^(?:(\d{1,2})\s*(?:stunden?|h|std\.?)(?: und |\s*))?(\d{1,4})\s*(?:minuten?|min)$/,
+    );
     if (minutes) {
       const [, hours, m] = minutes;
       if (hours && +m >= 60 || +m % 3 !== 0) return null;
@@ -62,8 +74,32 @@
     clear: 'Eindeutig',
   };
   const split = (value) => value.split(/\s*(?:[,;\n]| und )\s*/).filter(Boolean);
+  function timeReview(answer) {
+    if (/^(?:ca\.?|circa|etwa|ungefähr|rund)\s*\S/.test(answer)) {
+      return 'Die Dauer ist nur ungefähr angegeben. Bitte prüfen und Stunden selbst eintragen.';
+    }
+    if (/^(?:höchstens|max\.?|maximal|bis zu)\s*\S/.test(answer)) {
+      return 'Eine Obergrenze ist keine feste tägliche Dauer. Bitte selbst prüfen.';
+    }
+    if (/schicht|wechsel|unterschiedlich|je nach/.test(answer)) {
+      return 'Möglicherweise wechselnde Zeiten. Bitte die tägliche Dauer selbst klären.';
+    }
+    return 'Dauer, Einheit oder Regelmäßigkeit prüfen. Stunden selbst eintragen.';
+  }
+  function internalNotes(f) {
+    const notes = [];
+    if (['unsicher', 'nein'].includes(f.pickup.answer)) {
+      notes.push('Abholung: Bitte die offenen Punkte im Original prüfen.');
+    }
+    if (yesNo(f.move) === 'ja') notes.push('Umzug oder Umbau angegeben. Gibt es dazu Klärungsbedarf?');
+    if (yesNo(f.care) === 'nein') notes.push('Betreuung bei Krankheit oder Urlaub: Bitte die Antwort prüfen.');
+    if (f.inquiry.present) {
+      notes.push('Fragen oder Anregungen: Bitte den Eintrag am Ende der Selbstauskunft lesen.');
+    }
+    return notes;
+  }
   function evaluate(text, region = '') {
-    const f = p.read(text), items = {}, values = {}, notes = [];
+    const f = p.read(text), items = {}, values = {}, notes = internalNotes(f);
     function put(id, mode, reason, keys, kind) {
       const fields = keys.map((key) => f[key]);
       if (fields.some((field) => field.kind === 'conflict')) {
@@ -80,16 +116,23 @@
     }
     const first = f.first.raw;
     if (
-      f.first.kind === 'found' && first.length <= 60 && /^\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*$/u.test(first) &&
+      f.first.kind === 'found' && first.length <= 60 &&
+      /^\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*$/u.test(first) &&
       !/^(?:unbekannt|keine?|nein|ja|frau|herr|xxx|test)$/i.test(first)
     ) values.vorname = first;
-    const home = f.home.answer.split('\n').filter(line => line !== 'hof').join(' ').replace(/^(?:wohnung|haus) \((zur miete|eigentum)\)$/, '$1');
+    // Merkmale der Wohnform sind keine Angaben zum Besitzverhältnis.
+    const home = split(f.home.answer).filter((line) => !['haus', 'garten', 'balkon', 'hof'].includes(line))
+      .join(' ').replace(/^(?:wohnung|haus) \((zur miete|eigentum)\)$/, '$1');
+    const mixedHome = /\bmiete\b/.test(home) && /\beigentum\b/.test(home);
     const rent =
       /^(?:(?:haus|wohnung|mietwohnung|einfamilienhaus|ich wohne|ich lebe) )?(?:zur miete|miete|gemietet|mietwohnung|miethaus)$/
         .test(home);
     const own = /^(?:eigentum|eigenheim|eigentumswohnung|eigenes haus|(?:wohnung|haus) im eigentum)$/.test(home);
     const permission = yesNo(f.permission) ??
-      (/^(?:nur mündlich|nein, nur mündlich|nur mündliche zustimmung)$/.test(f.permission.answer) ? 'nein' : null);
+      (/^(?:nur mündlich|nein, nur mündlich|nur mündliche zustimmung|(?:der vermieter|die vermieterin) hat (?:nur )?mündlich zugestimmt)$/
+          .test(f.permission.answer)
+        ? 'nein'
+        : null);
     const housing = ['home', 'permission'];
     for (const [id, answer] of [['vermieter_liegt_vor', 'ja'], ['vermieter_liegt_nicht_vor', 'nein']]) {
       if (rent && permission) {
@@ -109,7 +152,7 @@
           'check',
           'Wohnsituation und schriftliche Erlaubnis zusammen prüfen.',
           housing,
-          own ? 'conflict' : rent && !f.permission.raw ? f.permission.kind : 'uncertain',
+          own || mixedHome ? 'conflict' : rent && !f.permission.raw ? f.permission.kind : 'uncertain',
         );
       }
     }
@@ -126,6 +169,7 @@
     const absent = /^(?:nein|alleine?|(?:nein,? )?ich lebe alleine?|keine kinder|nur erwachsene)$/.test(household);
     const kids = (mode, reason, kind) => put('kinder', mode, reason, ['household', 'children', 'ages'], kind);
     if (
+      /\bich lebe alleine?\b/.test(household) && (mentions || count > 0 || ages.length) ||
       (absent || count === 0) && (count > 0 || ages.length || mentions && !absent) ||
       known && count !== null && count !== ages.length
     ) kids('check', 'Haushalt, Kinderzahl und Alter passen nicht zusammen.', 'conflict');
@@ -170,6 +214,7 @@
       const extra = split(f.other.answer).some((v) => re.test(v));
       const pet = (mode, reason, kind) => put(id, mode, reason, ['pets', key, 'other'], kind);
       if (
+        listed && (pets.includes('nein') || /^keine (?:hunde|katzen) mehr$/.test(detail)) ||
         (listed || extra) && zero || noPets && (positive || extra || detail && !zero) ||
         positive && structured && pets.length && !listed && f.pets.answer !== 'ja'
       ) pet('check', 'Haustierangabe und Folgeantwort widersprechen sich.', 'conflict');
@@ -185,11 +230,17 @@
       notes.push('Weitere Haustiere: Ist eine individuelle Rückfrage zur Zusammenführung sinnvoll?');
     }
     const leave = f.leave.answer;
-    if (/^nein(?:,? (?:kein urlaub|ich nehme keinen urlaub))?$|^kein urlaub$/.test(leave)) {
+    if (
+      /^nein(?:,? (?:kein urlaub|ich nehme keinen urlaub))?$|^(?:kein urlaub|ich nehme keinen urlaub)$/.test(leave)
+    ) {
       put('kein_urlaub_homeoffice', 'auto', 'Kein Urlaub angegeben, keine alternative Betreuung genannt.', [
         'leave',
       ]);
-    } else if (/^ja(?:[, ]+\d+\s*(?:tage?|wochen?))?$/.test(leave)) {
+    } else if (
+      /^ja(?:,? (?:[1-9]\d?\s*(?:tage?|wochen?)|eine woche|ein tag|(?:zwei|drei|vier) (?:wochen|tage)))?$/.test(
+        leave,
+      )
+    ) {
       put('kein_urlaub_homeoffice', 'off', 'Urlaub ist geplant.', ['leave']);
     } else if (leave) {
       put('kein_urlaub_homeoffice', 'check', 'Bitte Urlaub und mögliche andere Betreuung prüfen.', ['leave']);
@@ -199,13 +250,11 @@
     if (values.stunden) put('allein_sein', 'auto', 'Eine tägliche Dauer mit Einheit wurde erkannt.', ['time']);
     else if (time === '0') put('allein_sein', 'off', 'Keine tägliche Abwesenheit angegeben.', ['time']);
     else if (f.time.raw) {
-      put('allein_sein', 'check', 'Dauer, Einheit oder Regelmäßigkeit prüfen. Stunden selbst eintragen.', [
-        'time',
-      ]);
+      put('allein_sein', 'check', timeReview(f.time.answer), ['time']);
     } else missing('allein_sein', 'time');
     const training = yesNo(f.training), trainer = f.trainer.answer;
     const undecided =
-      /^(noch )?(niemand(?:en)?|nicht entschieden|nicht bekannt|offen|keinen?|nicht ausgewählt)$|^steht noch nicht fest$|^ich müsste mich erst informieren$/
+      /^(noch )?(niemand(?:en)?|nicht entschieden|nicht bekannt|offen|keinen?|nicht ausgewählt)$|^steht noch nicht fest$|^ich müsste mich erst informieren$|^wir werden uns noch einen trainer suchen$/
         .test(trainer);
     const trainingKeys = ['training', 'trainer'];
     if (training === 'nein' && !trainer) {
@@ -240,7 +289,22 @@
       }
     }
     const application = yesNo(f.application);
-    if (application) {
+    if (application === 'nein' && f.organization.raw) {
+      put('andere_organisation', 'check', 'Weitere Bewerbung verneint, aber die Folgefrage ist ausgefüllt.', [
+        'application',
+        'organization',
+      ], 'conflict');
+    } else if (
+      f.organization.kind === 'conflict' || (!application && f.organization.raw) ||
+      /\b(?:abgesagt|abgelehnt|erledigt|zurückgezogen|beendet|nicht mehr|keine|nein)\b/u.test(
+        f.organization.answer,
+      )
+    ) {
+      put('andere_organisation', 'check', 'Ist die weitere Bewerbung noch aktuell?', [
+        'application',
+        'organization',
+      ]);
+    } else if (application) {
       put(
         'andere_organisation',
         application === 'ja' ? 'auto' : 'off',

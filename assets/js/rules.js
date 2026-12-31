@@ -38,12 +38,29 @@
     return raw.startsWith('-') && normalized !== '0' ? '-' + normalized : normalized;
   }
 
-  function formatValue(field, raw, english) {
+  // Eingaben bleiben deutsch; erst die Mail lokalisiert Einheit und Dezimalzeichen.
+  function normalizePeriod(raw, english = false) {
+    if (typeof raw !== 'string' || /[\r\n]/.test(raw)) return null;
+    const match = /^(\d+(?:[.,]\d{1,2})?)(?:\s*[-–]\s*(\d+(?:[.,]\d{1,2})?))?\s*(Tag(?:e|en)?|Wochen?)$/i.exec(raw.trim());
+    if (!match) return null;
+    const values = match.slice(1, 3).filter(Boolean).map(s => Number(s.replace(',', '.')));
+    if (values.some(n => n > 1e9) || values[1] <= values[0]) return null;
+    const week = /^w/i.test(match[3]), one = values.length === 1 && values[0] === 1;
+    const unit = english
+      ? (week ? 'week' : 'day') + (one ? '' : 's')
+      : (week ? 'Woche' : 'Tag') + (one ? '' : week ? 'n' : 'e');
+    const range = values.join('–');
+    return `${english ? range : range.replaceAll('.', ',')} ${unit}`;
+  }
+
+  function formatValue(field, raw, template) {
+    const english = template.language === 'en';
     if (field.type === 'multi') return Array.isArray(raw) ? formatChoices(field, raw, english) : null;
     if (typeof raw !== 'string') return null;
     switch (field.type) {
       case 'text': case 'textarea': return inBounds(raw.length, field) ? raw : null;
       case 'integer': case 'decimal': case 'duration': return formatNumber(field, raw, english);
+      case 'period': return template.schemaVersion === 3 ? normalizePeriod(raw, english) : null;
       case 'date': {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || raw.startsWith('0000')) return null;
         const date = new Date(raw + 'T00:00:00Z');
@@ -67,6 +84,7 @@
       .filter(Boolean).join(', ');
     const hints = {
       integer: 'eine Ganzzahl', decimal: 'eine Dezimalzahl', date: 'ein gültiges Datum',
+      period: 'Tage oder Wochen mit bis zu zwei Nachkommastellen, z. B. 1 Tag oder 2–3 Wochen',
       duration: `eine ${field.decimals === false ? 'ganze ' : ''}Stundenzahl` +
         (field.ranges === false ? '' : ' oder eine aufsteigende Spanne'),
       select: 'eine gültige Auswahl', multi: 'eine gültige Auswahl', boolean: 'Ja oder Nein'
@@ -96,7 +114,7 @@
       const input = Object.hasOwn(variables, id) ? variables[id] : undefined;
       const raw = typeof input === 'string' ? input.trim() : input;
       const empty = raw == null || raw === '' || (field.type === 'multi' && Array.isArray(raw) && !raw.length);
-      const formatted = empty ? null : formatValue(field, raw, template.language === 'en');
+      const formatted = empty ? null : formatValue(field, raw, template);
       if (empty && field.required) errors.push({ field: id, code: 'required', message: `Bitte ausfüllen: ${field.label}` });
       if (!empty && formatted == null) errors.push({ field: id, code: field.type, message: invalidMessage(field) });
       const value = { raw, empty, formatted };
@@ -176,6 +194,7 @@
   function sample(field, english) {
     const options = activeOptions(field);
     switch (field.type) {
+      case 'period': return '2–3 Wochen';
       case 'date': return '2028-05-17';
       case 'boolean': return 'yes';
       case 'select': return options[0]?.id ?? '';
@@ -222,7 +241,7 @@
 
   function generateEmail(input) {
     const { template, selectedBlockIds = [], variables = {}, customText = '' } = input;
-    if (template?.schemaVersion !== 2) return generateV1(input);
+    if (![2, 3].includes(template?.schemaVersion)) return generateV1(input);
     const errors = app.validateTemplate(template).map(message => ({ code: 'configuration', message }));
     if (errors.length) return { text: '', errors, selectedBlockCount: 0 };
 
@@ -263,5 +282,5 @@
     if (message && !errors.some(error => error.field)) errors.push({ code: 'text', message });
     return { text, errors, selectedBlockCount: selected.length };
   }
-  Object.assign(app, { generateEmail, visibleFieldIds, sampleValues, previewPart });
+  Object.assign(app, { generateEmail, visibleFieldIds, sampleValues, previewPart, normalizePeriod });
 })(globalThis.HRE);

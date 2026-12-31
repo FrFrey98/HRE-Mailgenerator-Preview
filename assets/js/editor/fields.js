@@ -6,6 +6,7 @@ window.HRE.installFields = function (p) {
     integer: ['Ganze Zahl', 'field', 'Zum Beispiel 3'],
     decimal: ['Dezimalzahl', 'edit', 'Zum Beispiel 2,5'],
     duration: ['Stunden', 'clock', 'Dauer oder Spanne'],
+    period: ['Zeitraum', 'calendar', 'Tage oder Wochen, auch als Spanne'],
     date: ['Datum', 'calendar', 'Tag, Monat, Jahr'],
     boolean: ['Ja / Nein', 'check', 'Eine Entscheidung'],
     select: ['Einfachauswahl', 'chevron', 'Eine Option'],
@@ -106,7 +107,8 @@ window.HRE.installFields = function (p) {
         el(
           'span',
           'muted small',
-          `${name}${field.required ? ' · Pflicht' : ''} · ${count(total(refs.get(field.id) || []))}`,
+          `${name}${field.required ? ' · Pflicht' : ''} · ${count(total(refs.get(field.id) || []))}` +
+            (p.t.assistance?.maps.some(m => m.field === field.id) ? ' · Mit Feldzuordnung' : ''),
         ),
       );
       row.append(p.icon(icon), copy, p.icon('edit'));
@@ -210,6 +212,14 @@ window.HRE.installFields = function (p) {
     const redirects = new Map();
     const mapped = (id) => redirects.get(id) ?? id;
     const refs = references(p.t).get(f.id) || [];
+    const maps = draft.assistance?.maps.filter(m => m.field === f.id) ?? [];
+    const removeMaps = (t) => {
+      if (maps.length) t.assistance.maps = t.assistance.maps.filter(m => m.field !== f.id);
+    };
+    function redirectOptions(map) {
+      for (const [source, id] of Object.entries(map.options ?? {})) map.options[source] = mapped(id);
+      return map;
+    }
     const modal = p.modal(existing ? 'Feld bearbeiten' : 'Feld hinzufügen', { wide: true });
     const { body, footer } = modal;
     const close = () => modal.close();
@@ -253,7 +263,7 @@ window.HRE.installFields = function (p) {
       error.hidden = true;
       const field = { ...f };
       delete field.when;
-      const t = { language: p.t.language, introduction: token(f.id), variables: [field], blocks: [] };
+      const t = { schemaVersion: draft.schemaVersion, language: draft.language, introduction: token(f.id), variables: [field], blocks: [] };
       if (testType !== f.type) customValue = false;
       if (rebuild || testType !== f.type) {
         const previous = customValue ? test.read() : undefined;
@@ -330,11 +340,19 @@ window.HRE.installFields = function (p) {
         return;
       }
       const promote = existing && origin && !block;
+      const incompatible = maps.length && HRE.assist.mapIssues({
+        t: { schemaVersion: draft.schemaVersion, variables: [f], blocks: [] },
+        maps: structuredClone(maps).map(redirectOptions),
+      })[0];
       const run = () =>
         commit(
           (t) => {
             if (promote) apply(t, origin, existing, 'remove');
             apply(t, block, f);
+            if (incompatible) removeMaps(t);
+            else if (maps.length && redirects.size) {
+              for (const map of t.assistance.maps) if (map.field === f.id) redirectOptions(map);
+            }
             if (redirects.size) {
               for (const { rule } of references(t).get(f.id) || []) {
                 if (rule?.op === 'is') rule.value = mapped(rule.value);
@@ -353,14 +371,15 @@ window.HRE.installFields = function (p) {
           'Beim Typwechsel entfallen nicht mehr passende Einstellungen einschließlich etwaiger Auswahloptionen.',
         );
       }
-      if (redirects.size) changes.push('Die gewählten Optionen werden in allen betroffenen Bedingungen ersetzt.');
+      if (incompatible) changes.push(`${incompatible.message} Beim Speichern wird die Feldzuordnung entfernt.`);
+      if (redirects.size) changes.push('Die gewählten Optionen werden in Bedingungen und passenden Feldzuordnungen ersetzt.');
       if (changes.length) {
         p.ask(
           'Feld ändern?',
           `${changes.join(' ')} ${count(total(refs))}: ${
             [...new Set(refs.map((r) => r.label))].join('; ') || 'keine'
           }. Bitte danach die Ausgabe prüfen.`,
-          'Speichern',
+          incompatible ? 'Speichern und Zuordnung entfernen' : 'Speichern',
           run,
         );
       } else run();
@@ -398,6 +417,7 @@ window.HRE.installFields = function (p) {
     function pick() {
       const grid = el('div', 'fld-tiles');
       for (const [type, [name, icon, hint]] of Object.entries(types)) {
+        if (type === 'period' && draft.schemaVersion !== 3) continue;
         const tile = btn('', () => setType(type), 'fld-tile');
         tile.setAttribute('aria-pressed', String(type === f.type));
         tile.append(p.icon(icon), el('strong', '', name), el('span', 'small muted', hint));
@@ -463,6 +483,9 @@ window.HRE.installFields = function (p) {
           });
           row.append(label, input('Wortlaut in der Mail', 'output', o), active, tools, technical(o));
           box.append(row);
+          if (maps.some(m => Object.values(m.options ?? {}).some(id => mapped(id) === o.id))) {
+            box.append(el('span', 'small muted', 'Diese Option ist Ziel einer Feldzuordnung. Vor dem Entfernen die Zuordnung prüfen.'));
+          }
           if (!used.length) continue;
           box.append(
             el('span', 'small muted', 'Vor dem Deaktivieren oder Entfernen in den Bedingungen ersetzen:'),
@@ -582,7 +605,10 @@ window.HRE.installFields = function (p) {
     function usage() {
       const box = section(count(total(refs)), !refs.length);
       for (const ref of refs) box.append(link(ref));
-      const remove = (t) => apply(t, origin, existing, 'remove');
+      const remove = (t) => {
+        removeMaps(t);
+        apply(t, origin, existing, 'remove');
+      };
       if (!refs.length) {
         box.append(
           btn(
@@ -590,7 +616,8 @@ window.HRE.installFields = function (p) {
             () =>
               p.ask(
                 'Feld löschen?',
-                `„${existing.label}“ wird nicht verwendet. Ungespeicherte Eingaben im Dialog werden verworfen.`,
+                (maps.length ? `„${existing.label}“ und die zugehörige Feldzuordnung löschen?` : `„${existing.label}“ wird nicht verwendet.`) +
+                  ' Ungespeicherte Eingaben im Dialog werden verworfen.',
                 'Löschen',
                 () => commit(remove, 'Feld gelöscht'),
               ),
@@ -621,7 +648,7 @@ window.HRE.installFields = function (p) {
                 'Überall ersetzen?',
                 `${
                   count(total(refs))
-                } von „${existing.label}“ auf „${next.label}“ umstellen. Das bisherige Feld bleibt erhalten. Ungespeicherte Eingaben im Dialog werden verworfen.`,
+                } von „${existing.label}“ auf „${next.label}“ umstellen. Das bisherige Feld bleibt erhalten. Feldzuordnungen werden nicht übertragen. Ungespeicherte Eingaben im Dialog werden verworfen.`,
                 'Ersetzen',
                 () =>
                   commit((t) => {
@@ -727,10 +754,12 @@ window.HRE.installFields = function (p) {
         fallback,
       );
       if (choices(f.type)) form.append(options());
-      const settings = section('Eingabe und Ausgabe', f.type === 'duration');
+      const settings = section('Eingabe und Ausgabe', ['duration', 'period'].includes(f.type));
+      if (f.type === 'period') settings.append(el('span', 'small muted',
+        'Tage oder Wochen mit Einheit eingeben, z. B. 1 Tag oder 2–3 Wochen. Bis zu zwei Nachkommastellen. Die Einheit erscheint automatisch in der Sprache der Vorlage.'));
       settings.append(input('Hilfetext', 'help'));
       settings.append(input('Eingabehinweis (kein Vorgabewert)', 'placeholder'));
-      if (!['boolean', 'date', 'select'].includes(f.type)) {
+      if (!['boolean', 'date', 'select', 'period'].includes(f.type)) {
         const unit = f.type === 'multi'
           ? 'Optionen'
           : ['text', 'textarea'].includes(f.type)
@@ -763,6 +792,15 @@ window.HRE.installFields = function (p) {
       around.append(input('Text vor der Angabe', 'prefix'), input('Text nach der Angabe', 'suffix'));
       settings.append(around, el('span', 'small muted', 'Benötigte Leerzeichen ausdrücklich eintragen.'));
       form.append(settings.parentNode, visibility(), example, technical(f));
+      if (existing && HRE.assist?.supports?.(draft)) {
+        const mapping = section('Automatische Übernahme');
+        mapping.append(el('span', 'small muted', maps.length
+          ? `Quelle: ${HRE.assist.facts[maps[0].fact]?.label ?? 'Bitte prüfen'}`
+          : 'Bisher wird dieses Feld manuell ausgefüllt.'),
+          btn(maps.length ? 'Zuordnung bearbeiten und testen' : 'Quelle zuordnen',
+            () => leave(() => p.manageRules({ field: f.id })), 'ghost'));
+        form.append(mapping.parentNode);
+      }
       if (existing) form.append(usage());
       form.append(error);
       body.replaceChildren(form);

@@ -10,15 +10,16 @@
 
   // A single optimistic revision covers the entire stock, including its event list.
   // Drafts stay editable during writes. Structural actions commit a separate snapshot.
-  function workspace(report) {
+  function workspace(report, confirmMigration) {
     let data = { items: [], events: [] }, revision = null, store, problem = '', timer;
     let generation = 0, saved = 0, pending = Promise.resolve(), conflict = false;
     const dirty = () => generation !== saved;
     function status(message) { report({ message, problem, conflict, dirty: dirty() }); }
     function failed(error) {
-      conflict = error.code === 'conflict';
+      conflict = error?.code === 'conflict' && Boolean(store);
       problem = conflict ? 'Der Bestand wurde in einem anderen Fenster geändert.' :
-        error instanceof DOMException ? 'Bitte Browserberechtigungen und freien Speicherplatz prüfen.' : error.message;
+        error instanceof DOMException ? 'Bitte Browserberechtigungen und freien Speicherplatz prüfen.' :
+        error?.message || 'Der Browserspeicher ist nicht verfügbar.';
       status('Nicht gespeichert');
     }
     function enqueue(work) {
@@ -40,10 +41,14 @@
     async function connect(reload = false) {
       try {
         store?.close();
-        store = await app.openStore();
+        store = undefined;
+        store = await app.openStore(confirmMigration);
         const snapshot = await store.read();
         if (reload || (!dirty() && revision === null)) return loaded(snapshot);
-        if (snapshot.revision !== revision && !(revision === null && snapshot.revision === 0)) {
+        // Eine reine Sitzung darf beim Wiederverbinden nur einen leeren Erstbestand ersetzen.
+        const initial = revision === null && snapshot.revision === 0 &&
+          !snapshot.data.items.length && !snapshot.data.events.length;
+        if (snapshot.revision !== revision && !initial) {
           return failed({ code: 'conflict' });
         }
         revision = snapshot.revision;

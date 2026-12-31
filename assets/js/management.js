@@ -8,7 +8,7 @@
   const states = { editing: 'In Bearbeitung', review: 'Zur Prüfung', returned: 'Überarbeitung erforderlich' };
   const events = app.eventLabels;
   let editor, editingId, lastStatus, testDirty, busy = false;
-  const stock = app.workspace(showStatus);
+  const stock = app.workspace(showStatus, confirmMigration);
   const find = id => stock.data.items.find(item => item.id === id);
   const current = item => item.draft ?? app.latest(item);
   const time = iso => new Date(iso).toLocaleString('de-DE');
@@ -135,6 +135,36 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
+  function confirmMigration(data) {
+    // Auch beim Start erreichbar, wenn der Verwaltungsbereich noch ausgeblendet ist.
+    return new Promise(resolve => {
+      const { modal, btn } = app.assist;
+      const dialog = modal('Vereinsvorlagen sichern');
+      const saved = check('Ich habe die vollständige Sicherung als Datei erhalten.');
+      const proceed = btn('Speicher umstellen', () => {
+        if (!saved.control.disabled && saved.control.checked) {
+          approved = true;
+          dialog.close();
+        }
+      }, 'primary');
+      const status = el('p');
+      status.setAttribute('role', 'alert');
+      let approved = false;
+      proceed.disabled = saved.control.disabled = true;
+      saved.control.onchange = () => { proceed.disabled = !saved.control.checked; };
+      dialog.body.append(el('p', `In diesem Browser gibt es einen älteren Vereinsbestand (${data.items.length} Vorlagen). Sichere ihn bitte vollständig, bevor du ihn mit der neuen Version nutzt.`),
+        el('p', 'Schließe alle anderen Fenster des Mailgenerators. Nach der Umstellung kann die alte Anwendung diesen Bestand nicht mehr bearbeiten. Die Vorlagen bleiben unverändert.'),
+        btn('Vollständige Sicherung herunterladen', () => {
+          try {
+            download('backup', data);
+            status.textContent = 'Prüfe bitte, ob die Datei im Downloadordner vorhanden ist.';
+            saved.control.disabled = false;
+          } catch { status.textContent = 'Download nicht möglich. Die bisherigen Vorlagen bleiben unverändert.'; }
+        }), saved.wrapper, status);
+      dialog.foot.append(btn('Jetzt nicht', dialog.close), proceed);
+      dialog.dialog.addEventListener('close', () => resolve(approved), { once: true });
+    });
+  }
   const backup = () => download('backup', stock.data);
   const empty = () => ({ id: 'vorlage', schemaVersion: 2, version: '1', name: '', active: true, language: 'de',
     introduction: '', closing: '', variables: [], categories: [], blocks: [] });
@@ -214,6 +244,7 @@
     const template = structuredClone(item.draft);
     editor = app.mountDesigner(page, {
       template, templates: [system, ...stock.data.items.filter(other => other !== item).map(other => structuredClone(current(other)))],
+      versions: item.versions.map(v => v.template),
       stage: item.status, status: () => lastStatus,
       releaseIssues: draft => app.releaseIssues({ ...item, draft }),
       onChange(t, confirmation) {
@@ -241,7 +272,7 @@
     }), view);
     const errors = app.inspectTemplate(t).filter(x => x.level === 'error');
     if (errors.length) view.append(el('p', `Vor dem Test korrigieren: ${errors[0].message}`, 'error'));
-    else testDirty = app.mountTest(view, structuredClone(t));
+    else testDirty = app.mountTest(view, t, undefined, t === system);
   }
   function history(item) {
     reset('Versionsverlauf · ' + current(item).name);
@@ -305,13 +336,32 @@
     }
     page.append(action('Zur Überarbeitung zurückgeben', async () => edit(await alter(item, 'return', entry => { entry.status = 'returned'; }))));
     if (errors || issues.some(x => x.level === 'review')) { page.append(el('p', 'Freigabe gesperrt: Bitte offene Prüfungen oder Fehler bearbeiten.')); return; }
+    const confirmations = app.assistanceReviews(item).map(({ key, label }) => ({ key, ...check(label) }));
+    if (confirmations.length) {
+      const group = el('details');
+      group.open = true;
+      const all = check('Alle aufgeführten Änderungen fachlich geprüft');
+      const sync = () => {
+        const count = confirmations.filter(c => c.control.checked).length;
+        all.control.checked = count === confirmations.length;
+        all.control.indeterminate = count > 0 && count < confirmations.length;
+      };
+      all.control.onchange = () => { for (const c of confirmations) c.control.checked = all.control.checked; };
+      for (const c of confirmations) c.control.onchange = sync;
+      group.append(el('summary', `Vorauswahl und Hinweise prüfen (${confirmations.length})`),
+        el('p', 'Teste die geänderten Vorschläge mit erfundenen Angaben. Bestätige nur, was du tatsächlich geprüft hast.'),
+        action('Geführten Ablauf testen', () => app.assist.trial('', null, { template: structuredClone(t), test: true })),
+        all.wrapper, ...confirmations.map(c => c.wrapper));
+      page.append(group);
+    }
     const description = el('textarea'), checked = check('Ich habe die Änderungen und die Vorschau geprüft.');
     description.maxLength = 2000;
     page.append(input('Änderungsbeschreibung *', description), checked.wrapper, action(`Version ${item.versions.length + 1} freigeben`, async () => {
       if (!checked.control.checked || !description.value.trim()) throw Error('Bitte Änderungen beschreiben und die Prüfung bestätigen.');
+      const approval = app.confirmAssistance(item, confirmations.filter(c => c.control.checked).map(c => c.key));
       const effect = t.active ? 'Die Version steht anschließend für neue Antwortmails bereit.' : 'Die Vorlage bleibt deaktiviert.';
       if (!await ask('Freigabe abschließen?', `${effect} Begonnene Antwortmails bleiben unverändert.`, 'Freigabe bestätigen')) return;
-      await alter(item, 'publish', entry => Object.assign(entry, app.publish(entry, description.value.trim(), true)));
+      await alter(item, 'publish', entry => Object.assign(entry, app.publish(entry, description.value.trim(), true, approval)));
       list(); note(lastStatus.problem ? 'Nur in dieser Sitzung freigegeben. Bitte sichern.' : 'Version freigegeben und gespeichert.');
     }, true));
   }
@@ -343,6 +393,7 @@
     reset('Hilfe', 'Hilfe');
     for (const [title, body] of [
       ['Erste Schritte', 'Unter Vorlagen die Systemvorlage verwenden, einen Namen vergeben und den Entwurf erstellen. Die Systemvorlage selbst bleibt unverändert.'],
+      ['Vorauswahl', 'Im Editor „Vorauswahl“ öffnen, auf kleinen Bildschirmen unter „Weitere Aktionen“. Eigene Regeln gelten erst nach Prüfung und Freigabe.'],
       ['Bearbeiten', 'Kategorie und Textbaustein in der Struktur auswählen. Platzhalter über die Einfügehilfe einsetzen. Allgemeine Felder stehen überall zur Verfügung, Zusatzfelder nur im eigenen Baustein.'],
       ['Prüfen und freigeben', 'Mit fiktiven Angaben testen. Fehler korrigieren, besondere Prüfungen tatsächlich durchführen und bestätigen. Zur Prüfung vorlegen, Änderungen beschreiben und freigeben.'],
       ['Versionen', 'Unter Weitere Aktionen den Versionsverlauf öffnen. Eine ältere Fassung wird als Entwurf übernommen. Erst die Freigabe ändert die verwendete Version.'],

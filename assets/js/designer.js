@@ -68,6 +68,18 @@
           })[id] || 'Ohne Bezeichnung';
       },
       releaseIssues: () => options.releaseIssues(p.t),
+      manageRules(context = {}) {
+        p.flush();
+        app.assist.openAdmin(structuredClone(p.t), {
+          ...context,
+          history: options.versions ?? [],
+          save(next) {
+            app.assertShape(next);
+            if (!p.change(() => { p.t = structuredClone(next); })) return false;
+            return structuredClone(p.t);
+          },
+        });
+      },
       confirmReview: (block) => p.change(() => app.confirmBlock(block), 'Prüfung bestätigt', true),
       review: options.onReview,
       settings() {
@@ -119,9 +131,10 @@
     };
     p.change = (fn, message, confirmation = false) => {
       p.flush();
-      if (!apply(fn, null, confirmation)) return;
+      if (!apply(fn, null, confirmation)) return false;
       p.refresh();
       if (message) toast(message);
+      return true;
     };
     function restore(travel) {
       p.flush();

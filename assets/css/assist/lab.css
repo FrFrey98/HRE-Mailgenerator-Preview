@@ -1,0 +1,72 @@
+.rm-admin .lab,
+.rm-admin .lab * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rm-admin .lab-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 0.42fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.rm-admin .lab-list {
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: .25rem;
+}
+.rm-admin .lab-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: .7rem;
+  white-space: normal;
+}
+.rm-admin .lab-list .muted {
+  font-size: .85em;
+  font-weight: normal;
+}
+.rm-admin .lab-list [aria-current] {
+  background: #fae9ef;
+  color: #61263c;
+  box-shadow: inset 4px 0 #943354;
+}
+.rm-admin .lab-fold,
+.rm-admin .lab-fact {
+  border-top: 1px solid #dedbe0;
+  padding-block: .55rem;
+}
+.rm-admin .lab-fold summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: .35rem;
+}
+.rm-admin .lab-fold[open] > * + * {
+  margin-top: .55rem;
+}
+.rm-admin .lab-fact {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 11rem),1fr));
+}
+.rm-admin .lab-tree {
+  border-inline-start: .2rem solid #dbc3cf;
+  padding-inline-start: .75rem;
+  margin-block: .5rem;
+}
+.rm-admin .lab pre {
+  white-space: pre-wrap;
+  font: inherit;
+  max-height: 45vh;
+  overflow: auto;
+}
+.rm-admin .lab :is(input, select, button) {
+  max-width: 100%;
+}
+@media (max-width: 1080px) {
+  .rm-admin .lab-layout {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .rm-admin .lab-list {
+    max-height: 14rem;
+  }
+}

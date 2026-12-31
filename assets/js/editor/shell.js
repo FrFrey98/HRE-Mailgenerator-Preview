@@ -78,6 +78,7 @@ HRE.installShell = function installShell(p, options) {
   }
   function headingMenu(e) {
     menu(e.currentTarget, [
+      ['Vorauswahl & Assistenz', 'sparkle', () => p.manageRules()],
       ['Testmodus', 'eye', p.test],
       ['Vorlagenprüfung', 'check', () => p.panel('issues')],
       ['Vorlageneinstellungen', 'settings', settings],
@@ -150,6 +151,7 @@ HRE.installShell = function installShell(p, options) {
       history,
       Object.assign(btn('', storage, 'ghost session'), { id: 'designer-storage' }),
       check,
+      btn('Vorauswahl', () => p.manageRules(), 'manage-rules', 'sparkle'),
       preview,
       review,
       tool('Weitere Aktionen', headingMenu, 'more'),

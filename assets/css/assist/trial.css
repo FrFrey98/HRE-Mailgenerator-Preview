@@ -1,0 +1,132 @@
+dialog.rm-modal.wide.rmFlow {
+  width: 97vw;
+  max-width: 97vw;
+  height: 96dvh;
+  max-height: 96dvh;
+}
+.rmFlow .rm-body {
+  flex: 1;
+  padding-top: 0;
+  scroll-padding-top: 5rem;
+}
+.rmFlow .rm-heading h2 {
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  max-height: 12dvh;
+  overflow: auto;
+}
+.rmFlow .rm-foot > button:first-child { margin-right: auto; }
+.rmFlow .rmTrial {
+  width: min(100%, 88rem);
+  margin-inline: auto;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.rmTrial > .stack:not(:has(.rmTrialGrid)) {
+  width: min(100%, 62rem);
+  margin-inline: auto;
+}
+.rmTrial > .stack > .rm-label > textarea[rows="22"] {
+  min-height: 50dvh;
+  max-height: none;
+}
+.rmFlow .rmTrial > .row:first-child {
+  top: 0;
+  justify-content: center;
+  border-bottom: 1px solid var(--line);
+}
+.rmTrial .rmInline {
+  padding: .8rem;
+  border-inline-start: 3px solid var(--primary);
+  background: var(--page);
+}
+.rmTrial [role="alert"] { color: var(--error); }
+.rmTrialGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,21rem),1fr));
+  gap: .9rem;
+  align-items: start;
+}
+.rmTrial .panel {
+  gap: .65rem;
+  scroll-margin: 6rem;
+}
+.rmTrial .panel:focus-within {
+  border-color: currentColor;
+}
+.rmTrial textarea {
+  resize: vertical;
+  line-height: 1.55;
+  min-height: 5rem;
+  max-height: 55dvh;
+  padding: .85rem;
+}
+.rmTrial > .muted:empty, .rmTrial .stack:empty {
+  display: none;
+}
+.rmTrial .panel h3 { margin: 0; }
+.rmTrial .rmEvidence {
+  display: grid;
+  gap: .45rem;
+  max-width: 76ch;
+  line-height: 1.5;
+}
+.rmTrial .rmBlockText { white-space: pre-wrap; }
+.rmTrial blockquote small {
+  display: block;
+  font-weight: 500;
+  color: var(--muted);
+}
+.rmTrial blockquote {
+  font-weight: 700;
+  margin: 0;
+  padding: .65rem .9rem;
+  background: var(--page);
+  border-inline-start: 3px solid var(--primary);
+  white-space: pre-wrap;
+}
+.rmTrial details {
+  border-top: 1px solid var(--line);
+}
+.rmTrial > .row:first-child {
+  position: sticky;
+  z-index: 2;
+  background: var(--page);
+  padding: .5rem 0;
+  gap: .35rem;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.rmTrial > .row:first-child button {
+  flex: none;
+  font-size: .92rem;
+}
+.rmTrial .panel:has(.bad) {
+  border-inline-start: 4px solid var(--error);
+}
+.rmTrial > .row:first-child select { display: none; }
+@media (max-width: 64rem) {
+  .rmTrial > .row:first-child button { display: none; }
+  .rmTrial > .row:first-child select { display: block; width: 100%; }
+}
+@media (max-width:680px) {
+  dialog.rm-modal.wide.rmFlow {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+  .rmFlow .rm-foot button { flex: 1 1 auto; }
+  .rmFlow .rmTrial { gap: .6rem; }
+  .rmTrial .panel {
+    padding: .75rem;
+  }
+  .rmTrial button {
+    font-size: .9rem;
+    padding: .5rem .65rem;
+  }
+  .rmTrial .row {
+    gap: .4rem;
+  }
+}

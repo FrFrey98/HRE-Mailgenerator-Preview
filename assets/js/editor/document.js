@@ -137,6 +137,7 @@ HRE.installDocument = function installDocument(p) {
       );
       return;
     }
+    if (b && p.t.schemaVersion === 3) node.append(p.ruleButton(b, true));
     p.rich(node, id);
     if (b && b.text.length > 310) {
       node.classList.add('long');

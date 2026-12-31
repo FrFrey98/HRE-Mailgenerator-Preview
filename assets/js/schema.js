@@ -41,13 +41,16 @@
   }
 
   function checkShape(t, legacy) {
-    const version = legacy ? 1 : 2;
-    if (t?.schemaVersion !== version) fail(`Unbekanntes Vorlagenschema. Erwartet wird Schema ${version}.`);
+    const assisted = t?.schemaVersion === 3;
+    const version = legacy ? 1 : assisted ? 3 : 2;
+    if (t?.schemaVersion !== version) fail('Unbekanntes Vorlagenschema. Erwartet wird Schema 2 oder 3.');
+    if (assisted && Object.hasOwn(t, 'preselection')) fail('Schema 3: Festes Vorauswahlpaket entfernen und nur die Assistenz verwenden.');
     record(t, 'Vorlage', {
       schemaVersion: choice(version), id, name: label, version: label, active: bool, language: choice('de', 'en'),
-      introduction: text, closing: text, categories: list(100), blocks: list(500), variables: list(250)
+      introduction: text, closing: text, categories: list(100), blocks: list(500), variables: list(250),
+      ...(assisted && { assistance: object })
     }, legacy ? {} : { note, conditions: list(250), custom: object,
-      preselection: value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}@[1-9]\d{0,5}$/.test(value) });
+      ...(!assisted && { preselection: value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}@[1-9]\d{0,5}$/.test(value) }) });
     if (t.custom) record(t.custom, 'Individuelle Rückfragen', {}, {
       enabled: bool, label, placeholder: note, required: bool, alone: bool, position: reference
     });
@@ -64,7 +67,7 @@
       if (fields > 250) fail('Höchstens 250 Felder pro Vorlage zulässig.');
       for (const f of items) {
         register(f, 'Feld', {
-          type: legacy ? choice('text', 'duration') : choice('text', 'textarea', 'integer', 'decimal', 'duration', 'date', 'select', 'multi', 'boolean'),
+          type: legacy ? choice('text', 'duration') : choice('text', 'textarea', 'integer', 'decimal', 'duration', 'date', 'select', 'multi', 'boolean', ...(assisted ? ['period'] : [])),
           required: bool
         }, { min: number, max: number, placeholder: note, ...(!legacy && {
           help: note, fallback: note, prefix: note, suffix: note, ranges: bool, decimals: bool,
@@ -96,7 +99,7 @@
     });
     for (const b of t.blocks) {
       register(b, 'Textbaustein', { order: number, categoryId: reference, active: bool, text }, {
-        fields: list(250), ...(!legacy && {
+        fields: list(250), ...(assisted && { reviewOnly: bool }), ...(!legacy && {
           conditions: list(250), requires: list(500), excludes: list(500), note,
           review: choice('none', 'technical', 'legal', 'both'), reviewNote: note,
           checkedAt: value => value === '' || instant(value), due: value => value === '' || date(value), interval: number
@@ -108,6 +111,10 @@
         links += refs.length;
         if (links > 10000 || !refs.every(id)) fail('Ungültige Verweise oder mehr als 10.000 Bausteinregeln.', b.id);
       }
+    }
+    if (assisted) {
+      if (!app.assist?.assertAssistance) fail('Schema 3: Modul zur Prüfung der Vorauswahl fehlt. Bitte vollständige Anwendung öffnen.');
+      app.assist.assertAssistance(t, { record, id, label, bool, list, object, string, choice, fail });
     }
   }
 
@@ -380,6 +387,11 @@
     try { assertShape(t); } catch (e) {
       error(e.target ?? 'general', e.message);
       return findings;
+    }
+    if (t.schemaVersion === 3) {
+      for (const finding of app.assist.issues(app.assist.modelFor(t))) {
+        report(finding.level, 'general', `Vorauswahl: ${finding.message}`);
+      }
     }
     if (t.preselection && app.selection && !app.selection.compatible(t)) {
       report('warning', 'general', 'Vorauswahl nicht kompatibel. Diese Vorlage bleibt manuell nutzbar.');

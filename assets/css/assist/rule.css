@@ -1,0 +1,102 @@
+.rm-modal .re-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1.9fr) minmax(16rem,1fr);
+  align-items: start;
+  gap: 1.35rem;
+  overflow-wrap: anywhere;
+}
+.rm-modal .re-grid * {
+  min-width: 0;
+  max-width: 100%;
+}
+.rm-modal .re-grid textarea {
+  width: 100%;
+  min-height: 6rem;
+  resize: vertical;
+}
+.rm-modal .re-grid h3 {
+  margin: .5rem 0;
+  color: #75234c;
+}
+.rm-modal .re-branch {
+  border-inline-start: 3px solid #af4878;
+  background: #faf4f7;
+  border-radius: 4px 16px 16px 4px;
+  padding: .85rem;
+}
+.rm-modal .re-branch .re-branch {
+  border-color: #25756f;
+  background: #eef7f6;
+}
+.rm-modal .re-card {
+  padding: .8rem;
+  background: white;
+  border: 1px solid #eadfe6;
+  border-radius: 12px;
+  box-shadow: 0 3px 6px #55204406;
+}
+.rm-modal .re-card button,
+.rm-modal .re-card .row select {
+  font-size: .82rem;
+  padding: .38rem .55rem;
+  min-height: 2rem;
+  width: auto;
+}
+.rm-modal .re-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: end;
+}
+.rm-modal .re-line > * {
+  flex: 1 1 8rem;
+}
+.rm-modal .re-line > :first-child {
+  flex: 2 1 11rem;
+}
+.rm-modal .re-test {
+  position: sticky;
+  top: 0;
+  max-height: 68vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.rm-modal .re-summary {
+  display: grid;
+  gap: .55rem;
+  color: white;
+  background: linear-gradient(130deg,#48223c,#843660);
+  padding: 1.1rem;
+  border-radius: 15px;
+  line-height: 1.45;
+}
+.rm-modal .re-summary small {
+  letter-spacing: .13em;
+  color: #ffdfec;
+}
+.rm-modal .re-case {
+  padding-top: .75rem;
+  border-top: 1px solid #eadfe6;
+}
+.rm-modal .re-preview {
+  white-space: pre-wrap;
+}
+.rm-modal .re-jump { display: none; }
+@media (max-width:900px), (max-height:520px) {
+  .rm-modal .re-jump { display: flex; }
+  .rm-modal .re-grid {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .rm-modal .re-test {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .rm-modal .re-card,
+  .rm-modal .re-branch {
+    padding: .5rem;
+  }
+  .rm-modal .re-grid .re-card .re-card {
+    padding: .35rem;
+  }
+}

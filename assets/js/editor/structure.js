@@ -7,6 +7,35 @@ window.HRE.installStructure = function (p) {
   const nextOrder = (items) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, ...items.map((x) => x.order)) + 10);
   let drag = null;
 
+  const reviewOnly = (b) => b.reviewOnly || /^sachkunde(?:_|$)/.test(b.id) || b.categoryId === 'sachkunde';
+  const assistance = () => p.t.schemaVersion === 3 ? p.t.assistance : null;
+  const rulesFor = (id) => assistance()?.rules.filter((r) => r.target === id && r.effect !== 'note') || [];
+
+  function ruleButton(b, compact = false) {
+    const rules = rulesFor(b.id);
+    const count = `${rules.length} ${rules.length === 1 ? 'Regel' : 'Regeln'}`;
+    const enabled = rules.filter((r) => r.enabled).length;
+    const status = !rules.length ? '' : !b.active ? ' · ruht' : ` · ${enabled} aktiv`;
+    const button = btn(compact ? count : `Vorauswahl: ${count}${status}`, () => {
+      p.activate(b.id);
+      p.manageRules({ target: b.id, page: 'rules' });
+    }, compact ? 'ghost small' : '', 'sparkle');
+    button.title = `Vorauswahl für „${label(b)}“ verwalten: ${count}${status}`;
+    button.setAttribute('aria-label', button.title);
+    return button;
+  }
+
+  function toggleBlock(b) {
+    const active = !b.active;
+    const run = () => p.change(() => { b.active = active; });
+    const enabled = rulesFor(b.id).filter((r) => r.enabled).length;
+    const mapped = assistance()?.maps.filter((m) => b.fields?.some((f) => f.id === m.field)).length;
+    if (!active || !(enabled || mapped)) return run();
+    ask('Textbaustein wieder aktivieren?',
+      `„${label(b)}“ nutzt wieder die hinterlegte Vorauswahl (aktive Regeln: ${enabled}, Feldzuordnungen: ${mapped}). ` +
+        'Bitte vor der Aktivierung prüfen, ob sie noch zum Text passen.', 'Aktivieren', run);
+  }
+
   function ruleLabel(c) {
     if (!c) return 'Ohne Kategorie';
     const min = c.min || 0, max = c.exclusiveGroup ? 1 : c.max;
@@ -56,6 +85,7 @@ window.HRE.installStructure = function (p) {
           label: input.value.trim(),
           order: nextOrder(list),
           ...(category ? { text: '', categoryId, active: true } : {}),
+          ...(assistance() && categoryId === 'sachkunde' ? { reviewOnly: true } : {}),
         });
         p.folded.delete(categoryId);
         p.active = id;
@@ -116,8 +146,17 @@ window.HRE.installStructure = function (p) {
       target.order = nextOrder(p.t.categories);
       if (target.exclusiveGroup) target.exclusiveGroup = p.uid('g');
     }
+    const fieldIds = new Map();
     const copies = originals.map((original) => {
       const b = structuredClone(original);
+      if (assistance()) {
+        if (reviewOnly(original) || target.id === 'sachkunde') b.reviewOnly = true;
+      } else {
+        if (source.schemaVersion === 3 && reviewOnly(original)) {
+          throw Error('Bitte zuerst die editierbare Vorauswahl im Ziel einrichten, damit der Schutz erhalten bleibt.');
+        }
+        delete b.reviewOnly;
+      }
       b.id = blockIds.get(original.id);
       b.categoryId = target.id;
       if (block) b.order = nextOrder(p.t.blocks);
@@ -132,6 +171,7 @@ window.HRE.installStructure = function (p) {
         b.excludes = [...new Set([...(b.excludes || []), ...incoming.map((other) => blockRef(other.id))])];
       }
       const local = new Map((b.fields || []).map((f) => [f.id, p.uid('f')]));
+      for (const [id, next] of local) fieldIds.set(id, next);
       const ref = (id) => local.get(id) ?? generalRef(id);
       if (b.fields) b.fields = b.fields.map((f) => copyField(f, ref));
       const sections = new Map((b.conditions || []).map((c) => [c.id, p.uid('s')]));
@@ -160,7 +200,18 @@ window.HRE.installStructure = function (p) {
     const candidate = { ...p.t };
     for (const [key, items] of Object.entries(additions)) candidate[key] = [...p.t[key], ...items];
     window.HRE.assertShape(candidate);
-    return { additions, id: selected.id, categoryId: target.id };
+    const rules = [], maps = [];
+    if (assistance() && source.schemaVersion === 3 && source.assistance.profile === assistance().profile) {
+      for (const rule of source.assistance.rules) {
+        if (rule.effect === 'note' || !blockIds.has(rule.target)) continue;
+        rules.push({ ...structuredClone(rule), id: p.uid('r'), target: blockIds.get(rule.target), enabled: false });
+      }
+      for (const map of source.assistance.maps) {
+        const field = fieldIds.get(map.field) ?? generalIds.get(map.field);
+        if (field) maps.push({ ...structuredClone(map), field });
+      }
+    }
+    return { additions, id: selected.id, categoryId: target.id, rules, maps };
   }
 
   function duplicate(source, category, block, destination, dialog) {
@@ -172,13 +223,47 @@ window.HRE.installStructure = function (p) {
       else toast(error.message);
       return;
     }
-    dialog?.close();
-    p.change(() => {
-      for (const [key, items] of Object.entries(result.additions)) p.t[key].push(...items);
-      p.folded.delete(result.categoryId);
-      p.active = result.id;
-    }, source === p.t ? 'Dupliziert' : 'Übernommen');
-    p.go(result.id);
+    function commit(rules = [], maps = []) {
+      dialog?.close();
+      p.change(() => {
+        for (const [key, items] of Object.entries(result.additions)) p.t[key].push(...items);
+        if (rules.length) assistance().rules.push(...rules);
+        if (maps.length) assistance().maps.push(...maps);
+        p.folded.delete(result.categoryId);
+        p.active = result.id;
+      }, source === p.t ? 'Dupliziert' : 'Übernommen');
+      if (p.block(result.id) || p.cat(result.id)) p.go(result.id);
+    }
+    if (!result.rules.length && !result.maps.length) return commit();
+    const m = modal('Vorauswahl mitkopieren?');
+    const option = (items, text) => {
+      const box = el('input');
+      box.type = 'checkbox';
+      if (items.length) {
+        const wrap = el('label', 'check', `${text} (${items.length})`);
+        wrap.prepend(box);
+        m.body.append(wrap);
+      }
+      return box;
+    };
+    const rules = option(result.rules, 'Vorauswahlregeln deaktiviert kopieren');
+    const maps = option(result.maps, 'Feldzuordnungen mit gleichem Übernahmemodus kopieren');
+    if (result.rules.length + assistance().rules.length > 500) {
+      rules.disabled = true;
+      m.body.append(el('p', 'muted', 'Mit den Kopien wären es mehr als 500 Regeln.'));
+    }
+    if (result.rules.some((r) => r.effect === 'auto' && result.additions.blocks.some((b) => b.id === r.target && reviewOnly(b)))) {
+      rules.disabled = true;
+      m.body.append(el('p', 'muted', 'Automatische Vorauswahl ist für geschützte Bausteine nicht zulässig.'));
+    }
+    if (result.maps.length + assistance().maps.length > 250) {
+      maps.disabled = true;
+      m.body.append(el('p', 'muted', 'Mit den Kopien wären es mehr als 250 Feldzuordnungen.'));
+    }
+    m.footer.append(btn('Abbrechen', m.close), btn('Kopieren', () => {
+      m.close();
+      commit(rules.checked ? result.rules : [], maps.checked ? result.maps : []);
+    }, 'primary'));
   }
 
   function importBlock() {
@@ -247,7 +332,9 @@ window.HRE.installStructure = function (p) {
             (source === p.t
               ? 'Allgemeine Eingabefelder bleiben verknüpft.'
               : 'Benötigte allgemeine Eingabefelder werden separat kopiert. Bitte Doppelungen und Sprache prüfen.') +
-              ' Prüfbestätigungen werden nicht übernommen. Bitte die Auswahlregeln prüfen.',
+              ' Prüfbestätigungen werden nicht übernommen. Bitte die Auswahlregeln prüfen.' +
+              (source.schemaVersion === 3 && source.assistance.profile !== assistance()?.profile
+                ? ' Vorauswahlregeln und Feldzuordnungen werden nicht übernommen.' : ''),
           ));
           submit.disabled = false;
           submit.onclick = () => duplicate(source, c, b, destination, { close: m.close, error });
@@ -277,6 +364,7 @@ window.HRE.installStructure = function (p) {
         const list = b ? p.t.blocks : p.t.categories;
         const [item] = list.splice(list.findIndex((v) => v.id === id), 1);
         if (b) {
+          if (assistance() && (reviewOnly(item) || target.id === 'sachkunde')) item.reviewOnly = true;
           item.categoryId = target.id;
           p.folded.delete(target.id);
         }
@@ -291,6 +379,9 @@ window.HRE.installStructure = function (p) {
     }
     if (b && target.id !== b.categoryId) {
       const previous = p.cat(b.categoryId);
+      if (target.id === 'sachkunde' && rulesFor(id).some((r) => r.effect === 'auto')) {
+        return toast('Bitte zuerst die automatischen Vorauswahlregeln auf „Zur Prüfung vorschlagen“ umstellen.');
+      }
       ask(
         'Kategorie wechseln?',
         `„${p.title(id)}“ von „${previous ? label(previous) : 'Ohne Kategorie'}“ (${ruleLabel(previous)}) nach „${
@@ -298,7 +389,8 @@ window.HRE.installStructure = function (p) {
         }“ verschieben? ` +
           `Dort gilt: ${
             ruleLabel(target)
-          }. Bitte danach Mindestzahlen und Abhängigkeiten beider Kategorien prüfen.`,
+          }. Bitte danach Mindestzahlen und Abhängigkeiten beider Kategorien prüfen.` +
+          (assistance() && target.id === 'sachkunde' ? ' Der Baustein bleibt danach auf manuelle Prüfung beschränkt.' : ''),
         'Verschieben',
         run,
       );
@@ -344,6 +436,15 @@ window.HRE.installStructure = function (p) {
       !removed.has(item.id) && links(item).some((ref) => removed.has(ref))
     );
     if (references.length) return toast(`Zuerst Auswahlregeln ändern bei: ${references.map(label).join(', ')}.`);
+    const config = assistance();
+    const fields = new Set(affected.flatMap((item) => (item.fields || []).map((f) => f.id)));
+    const deletedRules = config?.rules.filter((r) => r.effect !== 'note' && removed.has(r.target)) || [];
+    const deletedMaps = config?.maps.filter((m) => fields.has(m.field)) || [];
+    const linked = config?.rules.filter((r) => r.refs?.some((ref) => removed.has(ref))) || [];
+    const consequences = deletedRules.length || deletedMaps.length || linked.length
+      ? `Mit entfernen: ${deletedRules.length} Vorauswahlregeln und ${deletedMaps.length} Feldzuordnungen. ` +
+        (linked.length ? `Verweise in ${linked.length} Hinweisregeln entfallen, die Hinweise bleiben erhalten. ` : '')
+      : '';
     const summary = affected.map((item) =>
       `${label(item)} (${item.fields?.length || 0} Zusatzfelder, ${item.conditions?.length || 0} Bedingungen)`
     ).join('; ');
@@ -351,10 +452,15 @@ window.HRE.installStructure = function (p) {
       b ? 'Textbaustein entfernen?' : 'Kategorie samt Bausteinen entfernen?',
       `„${p.title(id)}“ aus dem Entwurf entfernen? ${
         summary ? `Betroffen: ${summary}. ` : ''
-      }Dies kann rückgängig gemacht werden.`,
+      }${consequences}Dies kann rückgängig gemacht werden.`,
       'Entfernen',
       () => {
         p.change(() => {
+          if (config) {
+            config.rules = config.rules.filter((r) => !deletedRules.includes(r));
+            config.maps = config.maps.filter((m) => !deletedMaps.includes(m));
+            for (const rule of linked) rule.refs = rule.refs.filter((ref) => !removed.has(ref));
+          }
           p.t.blocks = p.t.blocks.filter((item) => !removed.has(item.id));
           if (!b) p.t.categories = p.t.categories.filter((item) => item.id !== id);
           p.active = b && p.cat(b.categoryId) ? b.categoryId : 'introduction';
@@ -393,15 +499,12 @@ window.HRE.installStructure = function (p) {
           }
           m.footer.append(btn('Abbrechen', m.close));
         }],
-        b && [b.active ? 'Deaktivieren' : 'Aktivieren', 'eye', () =>
-          p.change(() => {
-            b.active = !b.active;
-          })],
+        b && [b.active ? 'Deaktivieren' : 'Aktivieren', 'eye', () => toggleBlock(b)],
         ['Entfernen', 'trash', () => remove(id), 'danger'],
       );
     }
     p.menu(event.currentTarget, list);
   }
 
-  Object.assign(p, { addMenu, add, importBlock, makeDrag, itemMenu, move, ruleLabel });
+  Object.assign(p, { addMenu, add, importBlock, makeDrag, itemMenu, move, ruleLabel, ruleButton, toggleBlock, reviewOnly });
 };

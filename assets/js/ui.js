@@ -47,7 +47,7 @@
         else input.type = field.type === 'date' ? 'date' : 'text';
         if (field.type === 'integer' && field.min >= 0) input.inputMode = 'numeric';
         if (field.type === 'decimal' && field.min >= 0) input.inputMode = 'decimal';
-        input.placeholder = field.placeholder ?? '';
+        input.placeholder = field.placeholder || (field.type === 'period' ? 'z. B. 2–3 Wochen' : '');
       }
       input.required = Boolean(field.required);
       controls.push(input);
@@ -124,7 +124,7 @@
     state.selectedBlockIds = Array.from($('blocks').querySelectorAll('[data-category]:checked'), input => input.value).filter(Boolean);
     const values = Object.fromEntries(fields.map(field => [field.id,
       samples && field.label.hidden ? samples[field.id] : field.read()]));
-    const visible = template?.schemaVersion === 2 ? app.visibleFieldIds(template, state.selectedBlockIds, values) : null;
+    const visible = [2, 3].includes(template?.schemaVersion) ? app.visibleFieldIds(template, state.selectedBlockIds, values) : null;
     state.variables = {};
     for (const field of fields) {
       const show = visible ? visible.has(field.id) : !field.owner || field.owner.checked;

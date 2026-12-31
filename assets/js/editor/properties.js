@@ -44,6 +44,10 @@ HRE.installProperties = function installProperties(p) {
           }
         };
       } else {n.onchange = () => {
+          if (b && key === 'active') {
+            n.checked = b.active;
+            return p.toggleBlock(b);
+          }
           if (key === 'categoryId') {
             const target = n.value;
             n.value = b.categoryId;
@@ -73,6 +77,10 @@ HRE.installProperties = function installProperties(p) {
     if (b) {
       control(root, 'Kategorie', 'categoryId', '', p.t.categories.map((v) => [v.id, v.label]));
       control(root, 'Aktiv', 'active', 'checkbox');
+      if (p.t.schemaVersion === 3) {
+        root.append(p.ruleButton(b));
+        if (p.reviewOnly(b)) root.append(el('small', 'muted', 'Nur zur manuellen Prüfung vorschlagen.'));
+      }
       p.fields(details(`Zusatzfelder · ${b.fields?.length || 0}`), b);
       const rules = details('Auswahlregeln');
       for (const [key, label] of [['requires', 'Benötigt'], ['excludes', 'Schließt aus']]) {
@@ -131,6 +139,13 @@ HRE.installProperties = function installProperties(p) {
         control(root, 'Name der Vorlage', 'name');
         control(root, 'Sprache', 'language', '', [['de', 'Deutsch'], ['en', 'Englisch']]);
         control(root, 'Nach Freigabe aktiv', 'active', 'checkbox');
+        if (p.t.schemaVersion !== 3) legacySelection();
+        control(details('Interne Notiz'), 'Keine Falldaten', 'note', 'textarea');
+      }
+      root.append(el('h3', '', 'Allgemeine Eingabefelder'));
+      p.fields(root, null);
+
+      function legacySelection() {
         const selection = HRE.selection;
         const bound = Boolean(p.t.preselection);
         const eligible = selection.supportsProfile(p.t);
@@ -156,10 +171,7 @@ HRE.installProperties = function installProperties(p) {
             }),
           )));
         }
-        control(details('Interne Notiz'), 'Keine Falldaten', 'note', 'textarea');
       }
-      root.append(el('h3', '', 'Allgemeine Eingabefelder'));
-      p.fields(root, null);
     }
   }
   p.properties = properties;

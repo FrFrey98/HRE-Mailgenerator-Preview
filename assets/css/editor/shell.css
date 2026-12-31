@@ -753,6 +753,9 @@ dialog::backdrop {
   text-align: left;
   font-weight: 500;
 }
+@media (max-width: 1199px) {
+  #top .manage-rules { display: none; }
+}
 @media (max-width:1260px) {
   #nav {
     width: 248px;

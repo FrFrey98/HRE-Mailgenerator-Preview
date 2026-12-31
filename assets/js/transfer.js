@@ -1,6 +1,5 @@
 ((app) => {
   const format = 'hre-templates';
-  const formatVersion = 1;
   const mib = 1024 * 1024;
   const eventLabels = Object.freeze({ create: 'Erstellt', edit: 'Entwurf angelegt', copy: 'Dupliziert', submit: 'Zur Prüfung vorgelegt',
     return: 'Zur Überarbeitung zurückgegeben', publish: 'Freigegeben', archive: 'Archiviert', activate: 'Reaktiviert',
@@ -36,7 +35,7 @@
   }
 
   function template(value, draft = false) {
-    check(value?.schemaVersion === 2, 'Nicht unterstütztes Vorlagenschema. Erwartet wird Schema 2.');
+    check([2, 3].includes(value?.schemaVersion), 'Nicht unterstütztes Vorlagenschema. Erwartet wird Schema 2 oder 3.');
     if (draft) return app.assertShape(value);
     const errors = app.validateTemplate(value);
     if (errors.length) throw Error(`Ungültige Vorlagenversion: ${errors[0]}`);
@@ -155,8 +154,28 @@
     }
   }
 
+  // Nur Verweise auf fest mitgelieferte Erkennungsfassungen, niemals Code
+  // oder überschreibbare Systemprofile. Auch Entwürfe und Archiv berücksichtigen.
+  function bindings(kind, data) {
+    const profiles = new Set();
+    function include(t) {
+      if (t?.schemaVersion === 3) profiles.add(t.assistance.profile);
+    }
+    if (kind === 'backup') {
+      for (const item of data.items) {
+        include(item.draft);
+        for (const version of item.versions) include(version.template);
+      }
+    } else if (kind === 'collection') data.forEach(include);
+    else include(data);
+    return [...profiles].sort();
+  }
+
   function exportFile(kind, data) {
-    const text = JSON.stringify({ format, formatVersion, kind, data: payload(kind, data, true) });
+    const content = payload(kind, data, true);
+    const profiles = bindings(kind, content);
+    const formatVersion = profiles.length ? 2 : 1;
+    const text = JSON.stringify({ format, formatVersion, kind, data: content, ...(profiles.length && { profiles }) });
     checkSize(new TextEncoder().encode(text).length, kind);
     checkComplexity(text);
     return text;
@@ -174,16 +193,25 @@
     } catch {
       throw Error('Die Datei enthält kein gültiges JSON.');
     }
-    record(file, ['format', 'formatVersion', 'kind', 'data'], 'Vorlagendatei');
-    check(file.format === format && file.formatVersion === formatVersion,
+    const bound = file?.formatVersion === 2;
+    record(file, ['format', 'formatVersion', 'kind', 'data', ...(bound ? ['profiles'] : [])], 'Vorlagendatei');
+    check(file.format === format && (file.formatVersion === 1 || bound),
       'Unbekanntes Dateiformat oder nicht unterstützte Formatversion.');
     checkSize(bytes, file.kind);
     // Alte Einzelvorlagen dürfen nur zur Bearbeitung geladen werden, nie als Freigabe.
-    if (file.kind === 'single' && file.data?.schemaVersion === 1) {
+    if (!bound && file.kind === 'single' && file.data?.schemaVersion === 1) {
       return { kind: 'single', data: app.migrateTemplate(file.data) };
     }
-    return { kind: file.kind, data: payload(file.kind, file.data, false) };
+    const data = payload(file.kind, file.data, false);
+    const profiles = bindings(file.kind, data);
+    check(bound === Boolean(profiles.length) && (!bound || (Array.isArray(file.profiles) &&
+      file.profiles.length === profiles.length && profiles.every((id, i) => file.profiles[i] === id))),
+    'Die Profilbindung der Datei stimmt nicht mit den Vorlagen überein.');
+    return { kind: file.kind, data };
   }
 
-  Object.assign(app, { exportFile, importFile, assertStock, eventLabels });
+  // Auch eine direkte Bestandsübernahme muss vor der ersten Änderung den
+  // gesamten Verteilungsbestand einschließlich der Prüfbestätigungen prüfen.
+  const checkedCollection = data => payload('collection', data, false);
+  Object.assign(app, { exportFile, importFile, assertStock, checkedCollection, eventLabels });
 })(globalThis.HRE);

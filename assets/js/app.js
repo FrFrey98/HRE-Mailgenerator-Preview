@@ -16,6 +16,7 @@
     notice.setAttribute('role', 'status');
     root.querySelector('.toolbar').after(notice);
     let catalog, template, fields, state, result, samples, selection;
+    let guided = false, guideButton;
     let systems = [], usingSystem, fallback, timer, revision = 0, attempted = false, started = false;
 
     function notify(message = '', type = '') {
@@ -55,6 +56,7 @@
       picker.disabled = editing || test;
       inputs.disabled = editing;
       selection?.editing(editing);
+      if (guideButton) guideButton.disabled = editing;
       mail.readOnly = $('hint').hidden = !editing;
       $('title').textContent = editing ? 'Individuell bearbeiten' : 'E-Mail-Vorschau';
       edit.querySelector('span').textContent = editing ? 'Zurück zur Zusammenstellung' : 'E-Mail individuell bearbeiten';
@@ -83,7 +85,7 @@
       picker.value = retained ? '' : keyOf(current);
       const messages = [];
       if (test) messages.push('Testmodus · Nur fiktive Angaben verwenden. Änderungen bleiben im Test, Kopieren ist deaktiviert.');
-      if (usingSystem) messages.push('Ungeprüfte Systemvorlage – nur zur Erprobung. Unter „Vorlagen verwalten“ Vereinsvorlagen erstellen oder importieren.');
+      if (usingSystem && !test) messages.push('Systemvorlage zur Erprobung · Bitte nur erfundene Angaben verwenden.');
       if (retained) {
         messages.push(preferClub() ? 'Für neue Selbstauskünfte ist eine Vereinsvorlage verfügbar.' :
           current ? `Für neue Selbstauskünfte ist Version ${current.version} verfügbar.` :
@@ -92,6 +94,52 @@
       }
       notice.textContent = messages.join(' ');
       notice.hidden = !messages.length;
+    }
+
+    function offerGuide() {
+      guideButton = null;
+      const entry = root.querySelector('.sa-entry');
+      const fixed = usingSystem && app.selection.compatible(template);
+      if (!fixed && !app.assist.supports(template)) {
+        if (template.schemaVersion === 3) entry.textContent = 'Die passende Erkennung ist nicht verfügbar. Bitte die Mail unten manuell zusammenstellen.';
+        return;
+      }
+      const { el, btn } = app.assist;
+      const intro = el('div', 'guide-intro',
+        el('strong', '', test ? 'Mit einem Beispiel starten' : 'Mit Selbstauskunft starten'),
+        el('span', '', test ? 'Hinweise und Antwortmail mit erfundenen Angaben prüfen.' :
+          'Schritt für Schritt zur Antwortmail. Ohne Selbstauskunft einfach unten ausfüllen.'));
+      guideButton = btn(test ? 'Geführten Ablauf testen' : 'Selbstauskunft beantworten', () => {
+        if (guided || state.editor) return;
+        if (!test && (started || selection?.active() || app.hasInput(state))) {
+          intro.lastChild.setAttribute('role', 'alert');
+          intro.lastChild.textContent = 'Deine Eingaben bleiben erhalten. Um von vorn zu beginnen, wähle oben „Neue Selbstauskunft“.';
+          return;
+        }
+        guided = true;
+        try {
+          app.assist.trial('', null, {
+            template: structuredClone(template), test, pinned: () => !test && pinned(),
+            closed() {
+              guided = false;
+              if (!test && pinned()) start(nextCase(), false);
+              guideButton?.focus();
+            },
+          });
+        } catch {
+          guided = false;
+          intro.lastChild.setAttribute('role', 'alert');
+          intro.lastChild.textContent = 'Die Vorauswahl konnte nicht gestartet werden. Du kannst die Mail unten manuell zusammenstellen.';
+        }
+      }, 'guide-start');
+      if (!fixed) entry.replaceChildren();
+      else {
+        const quick = entry.querySelector('.sa-start');
+        quick.textContent = 'Nur vorauswählen';
+        quick.title = 'Direkt im Formular unten weiterarbeiten';
+        entry.classList.add('with-guide');
+      }
+      entry.prepend(intro, guideButton);
     }
 
     function start(next, focus = true, initial) {
@@ -133,6 +181,7 @@
           mail.scrollTop = 0;
         }
       });
+      offerGuide();
       started = false;
       attempted = test && (!testOptions || Boolean(samples));
       displayMode();
@@ -144,7 +193,7 @@
     function setTemplates(items, systemItems = []) {
       systems = systemItems;
       catalog = [...items, ...systems];
-      if (!template || (!started && !state?.editor && !selection?.active() && pinned())) {
+      if (!template || (!guided && !started && !state?.editor && !selection?.active() && pinned())) {
         start(nextCase(), false, testOptions?.initialState);
       } else updatePicker();
     }
@@ -220,6 +269,10 @@
       });
       window.addEventListener('pageshow', event => {
         if (!event.persisted || !state) return;
+        if (guided) {
+          document.querySelector('.rmFlow[open] .dismiss')?.click();
+          return;
+        }
         if (canReset()) {
           start(nextCase());
           return;
@@ -234,7 +287,7 @@
     return { setTemplates, isDirty: () => Boolean(state && (app.isDirty(state) || selection?.dirty())) };
   }
 
-  function mountTest(container, template, options) {
+  function mountTest(container, template, options, systemTest = false) {
     const prefix = `test-${++testNumber}-`;
     const root = shell.cloneNode(true);
     root.className = 'generator-test';
@@ -254,7 +307,9 @@
       root.querySelector('.generator-preview').focus();
     };
     const instance = generator(root, prefix, options);
-    instance.setTemplates([structuredClone(template)]);
+    const sample = structuredClone(template);
+    if (systemTest) instance.setTemplates([], [sample]);
+    else instance.setTemplates([sample]);
     return instance.isDirty;
   }
 

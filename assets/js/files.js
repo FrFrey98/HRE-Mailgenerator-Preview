@@ -1,10 +1,13 @@
 ((app) => {
   // Distribution imports append local versions. A file's numbering is never a freshness check.
   function receive(data, templates) {
-    for (const original of templates) {
-      let item = data.items.find(i => i.id === original.id);
+    const existing = new Map(data.items.map(item => [item.id, item]));
+    for (const original of app.checkedCollection(templates)) {
+      const item = existing.get(original.id);
       if (item?.draft || item?.archived) throw Error(`${original.name}: Erst den Entwurf abschließen oder die Vorlage reaktivieren.`);
-      if (!original.active) throw Error('Inaktive Vorlage bitte als Entwurf übernehmen.');
+    }
+    for (const original of templates) {
+      let item = existing.get(original.id);
       const template = structuredClone(original);
       const at = new Date().toISOString();
       if (!item) {
@@ -31,6 +34,16 @@
     }
   }
 
+  function summary(t) {
+    if (!t.assistance) return t.preselection ? `Festes Paket ${t.preselection}` : 'Manuelle Auswahl';
+    const { profile, rules, maps } = t.assistance;
+    const notes = rules.filter(r => r.effect === 'note').length;
+    const restricted = t.blocks.filter(b => b.reviewOnly).length;
+    const state = app.assist.supports(t) ? 'unterstützt' : 'nicht verfügbar – nur manuell nutzbar';
+    return `Profil ${profile} (${state}) · ${rules.length - notes} Vorauswahlregeln · ${notes} Hinweise · ` +
+      `${maps.length} Feldzuordnungen · ${restricted} Bausteine nur zur Prüfung`;
+  }
+
   function filePages({ page, reset, stock, commit, list, edit, ask, action, row, el, check, input, download, backup, privacy, note }) {
     function choose(backupOnly) {
       const file = el('input'); file.type = 'file'; file.accept = '.json,application/json';
@@ -47,6 +60,10 @@
           if (ticket !== request || !file.isConnected) return;
           const { kind, data } = app.importFile(text);
           if (backupOnly !== (kind === 'backup')) throw Error(backupOnly ? 'Bitte eine vollständige Datensicherung auswählen.' : 'Bitte Datensicherungen unter „Datensicherung“ einlesen.');
+          const limit = kind === 'single' ? 5 : 50;
+          const size = selected.size / 1024 ** 2;
+          container.append(el('p', `${size.toLocaleString('de-DE', { maximumFractionDigits: 2 })} von ${limit} MiB` +
+            (size >= limit * 0.75 ? ' · Die Datei nähert sich der Größenbegrenzung.' : '')));
           if (backupOnly) restore(container, data);
           else preview(container, kind === 'single' ? [data] : data, kind);
         } catch (error) { note(error instanceof DOMException ? 'Datei konnte nicht gelesen werden. Bitte Zugriff prüfen.' : error.message); }
@@ -55,6 +72,12 @@
     }
     function restore(container, snapshot) {
       const items = snapshot.items;
+      const profiles = new Set();
+      for (const item of items) {
+        if (item.draft?.assistance) profiles.add(item.draft.assistance.profile);
+        for (const { template } of item.versions) if (template.assistance) profiles.add(template.assistance.profile);
+      }
+      if (profiles.size) container.append(el('p', `Gebundene Fragebogenprofile: ${[...profiles].join(', ')}`));
       const confirm = check('Ich habe die bisherige Sicherung geprüft und möchte den gesamten lokalen Bestand ersetzen.');
       const replace = action('Bestand wiederherstellen', async () => {
         if (!confirm.control.checked) throw Error('Bitte die Folgen der Wiederherstellung bestätigen.');
@@ -82,7 +105,7 @@
           const view = el('div'); details.append(view);
           app.renderComparison(view, item?.draft ?? app.latest(item) ?? null, t);
         };
-        container.append(details);
+        container.append(details, el('p', summary(t)));
         if (item?.archived || item?.draft) blocked = true;
         const draft = async copy => {
           const id = copy ? app.nextId() : t.id;

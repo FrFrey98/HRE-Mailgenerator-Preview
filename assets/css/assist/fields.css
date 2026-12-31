@@ -1,0 +1,30 @@
+.rm-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.rm-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.rm-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  cursor: pointer;
+}
+.rm-choices input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .rm-map-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .6rem;
+    justify-items: start;
+  }
+}

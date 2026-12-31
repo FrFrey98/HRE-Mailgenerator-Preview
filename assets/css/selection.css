@@ -6,6 +6,14 @@
 .sa-entry .sa-start:hover, .sa-dialog .primary:hover { background:var(--hover); }
 .sa-entry button:disabled { opacity:.6; cursor:default; }
 .sa-review { color:var(--primary); }
+.sa-entry .guide-intro { display:grid; gap:.3rem; flex:1 1 19rem; }
+.sa-entry .guide-intro strong { font-size:1.04rem; color:var(--ink); }
+.sa-entry .guide-intro span { flex:none; }
+.sa-entry .guide-start { background:var(--primary); color:white; border-color:transparent; }
+.sa-entry .guide-start:hover { background:var(--hover); }
+.sa-entry.with-guide .sa-start { background:white; color:var(--primary); border-color:var(--primary); }
+.sa-entry.with-guide:has(.sa-review[hidden]) > span { display:none; }
+.sa-entry.with-guide:has(.sa-review:not([hidden])) :is(.guide-intro,.guide-start) { display:none; }
 .sa-tag { display:inline-block; padding:.24rem .55rem; background:#edf2f7; border-radius:.5rem; color:#465870; font-size:.81rem; font-weight:600; }
 .sa-tag.ok { background:#e9f8ee; color:#146536; }
 .sa-tag.warn { background:#fff4db; color:#794800; }

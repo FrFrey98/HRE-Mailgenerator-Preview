@@ -30,7 +30,7 @@
   const stack = (...nodes) => el('div', 'stack', ...nodes);
   const entries = Object.entries;
   const result = (v) => outcomes[String(v)] || 'Technisch nicht testbar';
-  const name = (id) => p.facts[id]?.label || id;
+  const name = (id) => p.catalog(p.state.model.t)[id]?.label || id;
   const format = (id, f) =>
     [
       kinds[f?.kind || 'missing'],
@@ -55,7 +55,7 @@
     return el(
       'div',
       'lab-tree',
-      title + p.describe(node),
+      title + p.describe(node, p.catalog(p.state.model.t)),
       line(
         [node.fact, node.other].filter(Boolean).map((id) => `${name(id)}: ${format(id, facts[id])}`).join(' / '),
       ),
@@ -120,14 +120,21 @@
   p.renderLab = (root) => {
     const { model, history } = p.state;
     const session = p.state.lab ??= {};
-    const cases = session.cases ??= p.examples.map((example) => ({
+    const definitions = p.catalog(model.t);
+    const cases = session.cases ??= p.examplesFor(model.t).map((example) => ({
       ...example,
       edits: {},
       expected: {},
       skip: false,
     }));
     const issues = p.issues(model);
-    if (session.model !== model) { for (const c of cases) if (c.output) c.stale = true; }
+    if (session.model !== model) {
+      for (const c of cases) {
+        if (c.output) c.stale = true;
+        delete c.detected;
+        for (const id of Object.keys(c.edits)) if (!definitions[id]) delete c.edits[id];
+      }
+    }
     session.model = model;
     let index = session.index ?? 0,
       baseline = session.baseline ?? history.length - 1,
@@ -140,7 +147,7 @@
       work = stack(),
       report = stack(),
       overview = stack();
-    const recognized = (c) => c.detected ??= p.extract(c.text);
+    const recognized = (c) => c.detected ??= p.extract(c.text, '', model.t.assistance);
     const snapshot = (c) => p.corrected(recognized(c), c.edits);
     const manual = (c) => Object.keys(c.edits).length > 0;
     const dirty = () => {
@@ -163,7 +170,9 @@
     function changes(c) {
       if (!history[baseline] || !c.output) return [];
       try {
-        return compare(run(history[baseline], snapshot(c)), c.output);
+        const prior = history[baseline];
+        const facts = p.extract(c.text, '', prior.t.assistance);
+        return compare(run(prior, p.corrected(facts, c.edits)), c.output);
       } catch {
         return ['Vergleich technisch nicht möglich'];
       }
@@ -219,7 +228,7 @@
       if (!report.querySelector('.lab-stale')) refresh();
     }
     function editor(c, id) {
-      const def = p.facts[id], original = recognized(c)[id];
+      const def = definitions[id], original = recognized(c)[id];
       const box = el('div', 'lab-fact');
       function paint() {
         const current = c.edits[id] || original;
@@ -288,7 +297,7 @@
           c.stale = !!c.output;
           draw();
         }),
-        ...Object.keys(p.facts).filter((id) => id !== 'incomplete').map((id) => editor(c, id)),
+        ...Object.keys(definitions).filter((id) => id !== 'incomplete').map((id) => editor(c, id)),
       );
       const skip = el('input');
       skip.type = 'checkbox';

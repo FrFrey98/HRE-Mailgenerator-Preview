@@ -140,6 +140,11 @@ HRE.installProperties = function installProperties(p) {
         control(root, 'Sprache', 'language', '', [['de', 'Deutsch'], ['en', 'Englisch']]);
         control(root, 'Nach Freigabe aktiv', 'active', 'checkbox');
         if (p.t.schemaVersion !== 3) legacySelection();
+        if (p.manageRules && HRE.assist?.forms) {
+          const profile = HRE.assist.forms[HRE.assist.profileFamily(p.t)];
+          root.append(btn(p.t.assistance ? `Fragebogenprofil · ${profile.name}` : 'Fragebogenprofil einrichten',
+            () => p.manageRules({ page: 'profile' }), 'ghost'));
+        }
         control(details('Interne Notiz'), 'Keine Falldaten', 'note', 'textarea');
       }
       root.append(el('h3', '', 'Allgemeine Eingabefelder'));
@@ -155,7 +160,7 @@ HRE.installProperties = function installProperties(p) {
             : 'Das gebundene Paket ist mit dieser Vorlage nicht kompatibel. Die Erstellung bleibt manuell.'
           : eligible
           ? 'Vorauswahl für die deutsche Hundeadoption ist möglich. Die bisherige Freigabe bleibt unverändert.'
-          : 'Für die Vorauswahl sind die zwölf aktiven Bausteine, passenden Felder und Auswahlgruppen der deutschen Systemvorlage erforderlich.';
+          : 'Die Vorlage wird bisher manuell verwendet. Über das Fragebogenprofil kannst du die Erkennung und eigene Regeln einrichten.';
         root.append(el('p', '', explanation));
         if (bound || eligible) {
           const action = bound ? 'Vorauswahl deaktivieren' : 'Vorauswahl aktivieren';

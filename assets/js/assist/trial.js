@@ -22,34 +22,18 @@
     a.oninput = () => fn(a.value);
     return a;
   }
-  // Nur im Hinweis anzeigen. Kein Regelfakt, kein automatischer Mailinhalt.
-  function inquiryExcerpt(text) {
-    const heading = /^(?:[•*▪–-]\s*)?Hast\s+du\s+noch\s+Fragen\s+oder\s+Anregungen\?\s*[:：]?\s*/iu;
-    const labels = Object.values(h.selection.questions).map((q) => q.toLocaleLowerCase('de'));
-    const answer = [];
-    let found = false;
-    for (let line of text.replace(/\r\n?/g, '\n').split('\n')) {
-      line = line.trim();
-      if (!found) {
-        if (!heading.test(line)) continue;
-        found = true;
-        line = line.replace(heading, '');
-      }
-      if (!line) continue;
-      if (
-        /^(?:Hast du alle Fragen|Datenschutz|Einwilligung|Ich bestätige|Ich versichere|Persönliche Angaben|Kontakt(?:daten)?|E-?Mail|Telefon|Handy|Straße|Strasse|Adresse|Name|PLZ|Wohnort|Geburtsdatum|Gesendet|Von:|Betreff:|--|>>)/iu
-          .test(line) ||
-        labels.some((label) => line.toLocaleLowerCase('de').startsWith(label))
-      ) break;
-      answer.push(line);
-      if (answer.join('\n').length > 500) return '';
-    }
-    return answer.join('\n');
-  }
   p.trial = (text = '', snapshot = null, options = {}) => {
     const testMode = options.test !== false,
       m = p.clone(options.template ? p.modelFor(options.template) : p.state.model),
       t = m.t,
+      definitions = p.catalog(t),
+      profile = p.profileConfig(t.assistance),
+      headings = new Set(
+        [...Object.values(profile.questions), ...Object.values(profile.aliases).flat()].map((x) =>
+          x.toLowerCase()
+        ),
+      ),
+      examples = testMode ? p.examplesFor(t) : [],
       blocks = t.blocks.filter((x) => x.active),
       by = (id) => blocks.find((x) => x.id === id),
       name = (id) => by(id)?.label || id;
@@ -67,8 +51,8 @@
       warned = false,
       active = Boolean(text || snapshot),
       source = '',
-      base = text ? p.extract(text) : {},
-      inquiry = base.inquiry?.value === 'yes' ? inquiryExcerpt(text) : '',
+      inquiry = '',
+      base = text ? p.extract(text, '', t.assistance, (value) => inquiry = value) : {},
       changes = p.clone(snapshot || {}),
       region = changes.region?.value ?? '',
       manual = Object.create(null),
@@ -115,7 +99,7 @@
     }
     const defs = [...t.variables, ...blocks.flatMap((x) => x.fields || [])],
       show = (d, v) => v == null || !String(v) ? '—' : p.display(d, v),
-      factName = (id) => p.facts[id]?.label || id;
+      factName = (id) => definitions[id]?.label || id;
     function clash(ids) {
       const bad = new Set();
       for (const id of ids) {
@@ -206,7 +190,7 @@
       const sources = new Set(ids.flatMap((id) => base[id]?.sources || []));
       return [...sources].map((source) => {
         const split = source.indexOf('\n');
-        if (split < 0 || !Object.values(h.selection.questions).includes(source.slice(0, split))) {
+        if (split < 0 || !headings.has(source.slice(0, split).toLowerCase())) {
           return hint(source);
         }
         const answer = source.slice(split + 1);
@@ -230,7 +214,7 @@
       return more(factSummary(id), ...evidence([id]), row(b('Angabe korrigieren', () => correct(id))));
     }
     function correct(id) {
-      const d = p.facts[id];
+      const d = definitions[id];
       if (!d || id === 'incomplete') return;
       const w = p.modal(d.label);
       let modified = false;
@@ -443,12 +427,14 @@
       if (tab === 1) (body.querySelector('.panel .primary') || body.querySelector('summary'))?.focus();
     }
     function questionField() {
+      const field = area(question, (value) => {
+        question = value;
+        invalidate();
+      });
+      field.lang = t.language;
       return label(
-        t.custom?.label || 'Individuelle Rückfragen',
-        area(question, (value) => {
-          question = value;
-          invalidate();
-        }),
+        (t.custom?.label || 'Individuelle Rückfragen') + (t.language === 'en' ? ' · bitte auf Englisch' : ''),
+        field,
       );
     }
     function notes() {
@@ -553,7 +539,7 @@
       body.append(
         more(
           'Alle Angaben prüfen und korrigieren',
-          ...Object.keys(p.facts).filter((id) => id !== 'incomplete').map(sourceDetails),
+          ...Object.keys(definitions).filter((id) => id !== 'incomplete').map(sourceDetails),
         ),
       );
     }
@@ -728,9 +714,9 @@
       });
       const evaluate = b('Auswerten', () => {
         if (active && !changed()) return render(1);
-        let incoming;
+        let incoming, excerpt = '';
         try {
-          incoming = p.extract(source, region);
+          incoming = p.extract(source, region, t.assistance, (value) => excerpt = value);
         } catch (error) {
           status.textContent = error.message;
           status.setAttribute('role', 'alert');
@@ -743,7 +729,6 @@
         const next = derive(p.corrected(incoming, draft));
         function apply() {
           if (!install(next)) return false;
-          const excerpt = incoming.inquiry?.value === 'yes' ? inquiryExcerpt(source) : '';
           if (excerpt !== inquiry) {
             for (const n of next.notes) if (n.facts?.includes('inquiry')) review.delete(n.key);
           }
@@ -780,13 +765,13 @@
             p.select(
               [
                 ['', 'Fiktive Situation wählen'],
-                ...p.examples.map((x, i) => [String(i), x.name]),
+                ...examples.map((x, i) => [String(i), x.name]),
               ],
               '',
               (i) => {
                 if (i === '') return;
                 if (source && !confirm('Eingabetext ersetzen?')) return;
-                source = a.value = p.examples[i].text;
+                source = a.value = examples[i].text;
                 touch();
               },
             ),
@@ -805,14 +790,16 @@
             : 'Selbstauskunft einfügen',
           a,
         ),
-        label(
-          'Bundesland / Wohnsitz (optional)',
-          p.control(p.facts.region, region, (value) => {
-            region = value;
-            touch();
-            update();
-          }),
-        ),
+        definitions.region
+          ? label(
+            'Bundesland / Wohnsitz (optional)',
+            p.control(p.facts.region, region, (value) => {
+              region = value;
+              touch();
+              update();
+            }),
+          )
+          : hint(p.forms[profile.family].name + ' · Bitte nur diesen Fragebogen einfügen.'),
         restore,
       );
       modal.foot.append(evaluate);
@@ -931,6 +918,7 @@
             edited = true;
             touch();
           }, 22);
+          field.lang = t.language;
           body.append(
             label(
               testMode ? 'Testmail · nur zur Ansicht und Bearbeitung' : 'Antwortmail prüfen und bearbeiten',

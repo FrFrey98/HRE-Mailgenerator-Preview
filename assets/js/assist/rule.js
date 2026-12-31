@@ -74,7 +74,8 @@
       choices = blocks.map(
         (x) => [x.id, x.label + (x.active ? '' : ' · inaktiv')],
       );
-    const facts = Object.entries(p.facts).filter(([id, d]) => id !== 'first' && d.type !== 'text');
+    const definitions = p.catalog(model.t);
+    const facts = Object.entries(definitions).filter(([id, d]) => id !== 'first' && d.type !== 'text');
     const known = (id) => facts.some(([k]) => id === k);
     const compatible = (c) =>
       facts.filter(([id, d]) =>
@@ -265,7 +266,7 @@
         }
       });
       if (!errors.length && !copy.name) {
-        copy.name = p.describe(r.when).slice(0, 150);
+        copy.name = p.describe(r.when, definitions).slice(0, 150);
       }
       // Einen früheren Festwert nicht als Teil eines Angabevergleichs speichern.
       for (const c of copy.when.items.flatMap((item) => item.items || [item])) {
@@ -298,7 +299,7 @@
       );
       summary.replaceChildren(
         e('small', '', 'WENN → DANN'),
-        e('strong', '', ready ? p.describe(r.when) : 'Regel vervollständigen'),
+        e('strong', '', ready ? p.describe(r.when, definitions) : 'Regel vervollständigen'),
         e(
           'div',
           '',
@@ -694,8 +695,8 @@
             small('Nur eine Starthilfe: Bitte Angabe, Vergleich, Wirkung und Ziel selbst prüfen.'),
             row(...[
               ['Ja/Nein', 'cats', 'eq', 'yes'],
-              ['Antwort leer', 'trainer', 'state', 'empty'],
-              ['Anzahl vergleichen', 'dogCount', 'gt', '1'],
+              ['Antwort leer', 'pickup', 'state', 'empty'],
+              ['Anzahl vergleichen', 'childCount', 'gt', '1'],
               ['Kombination', 'housing', 'eq', 'rent'],
             ].map(([title, fact, op, value]) =>
               b(title, () => {
@@ -825,7 +826,7 @@
       );
       controls.replaceChildren();
       for (const id of ids()) {
-        const d = p.facts[id],
+        const d = definitions[id],
           entry = test[id] ??= {
             value: d.type === 'multi' ? [] : '',
             kind: 'missing',

@@ -22,7 +22,7 @@
     return { t, rules: [], maps: [] };
   }
 
-  function enable(template) {
+  function enable(template, selected = profile) {
     const t = h.migrateTemplate(template);
     if (t.schemaVersion === 3) return t;
     if (t.preselection && t.preselection !== profile) {
@@ -31,7 +31,7 @@
     const { rules, maps } = modelFor(t);
     delete t.preselection;
     t.schemaVersion = 3;
-    t.assistance = { profile, rules, maps };
+    t.assistance = { profile: template.preselection || selected, rules, maps };
     for (const b of t.blocks) if (protectedBlock(b)) b.reviewOnly = true;
     return t;
   }
@@ -40,18 +40,25 @@
   // auf Gruppen, Verweise oder Werte zugreift. Keine rekursiven Importdaten.
   function assertAssistance(t, { record, id, label, bool, list, object, string, choice, fail }) {
     const a = t.assistance;
-    record(a, 'Vorauswahl', { profile: label, rules: Array.isArray, maps: Array.isArray });
+    record(
+      a,
+      'Vorauswahl',
+      { profile: label, rules: Array.isArray, maps: Array.isArray },
+      p.checkQuestions ? { questions: list(50) } : {},
+    );
     if (!list(500)(a.rules)) fail('Vorauswahl: Vollständige Liste mit höchstens 500 Regeln verwenden.');
     if (!list(250)(a.maps)) fail('Vorauswahl: Vollständige Liste mit höchstens 250 Feldzuordnungen verwenden.');
     // Identisches Datenschema bedeutet nicht, dass die gebundene Erkennung vorliegt.
-    if (!/^adoption-hund-de@[1-9]\d{0,5}$/.test(a.profile)) fail('Unbekanntes Fragebogenprofil.');
+    if (p.checkQuestions) p.checkQuestions(a, { record, fail, list, label, string });
+    else if (!/^adoption-hund-de@[1-9]\d{0,5}$/.test(a.profile)) fail('Unbekanntes Fragebogenprofil.');
+    const available = p.catalog ? p.catalog(t) : p.facts;
     const blocks = new Map(t.blocks.map((b) => [b.id, b]));
     for (const b of t.blocks) {
       if (protectedBlock(b) && b.reviewOnly !== true) {
         fail('Sachkunde: Beschränkung auf manuelle Prüfung am Baustein beibehalten.', b.id);
       }
     }
-    const fact = (key) => label(key) && Object.hasOwn(p.facts, key);
+    const fact = (key) => label(key) && Object.hasOwn(available, key);
     const structured = (key) => fact(key) && p.facts[key].type !== 'text';
     const values = (v) => list(100)(v) && v.length > 0 && v.every(label);
     const states = choice('clear', 'uncertain', 'conflict', 'missing', 'empty', 'skip');

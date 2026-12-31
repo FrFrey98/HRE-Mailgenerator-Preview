@@ -5,8 +5,10 @@
   const { evaluate, read } = profile;
   const profileId = 'adoption-hund-de@1';
   p.hasRecognition = (id) =>
-    id === profileId && profile.profileVersion === 1 &&
-    (profile.profile === undefined || profile.profile === id);
+    id !== profileId
+      ? Boolean(p.forms && typeof id === 'string' && id.endsWith('@1') && Object.hasOwn(p.forms, id.slice(0, -2)))
+      : profile.profileVersion === 1 &&
+        (profile.profile === undefined || profile.profile === id);
   p.inquiryFallback = 'Fragen oder Anregungen: Bitte den Eintrag am Ende der Selbstauskunft lesen.';
   const facts = p.facts = {};
   const regions = {
@@ -163,10 +165,17 @@
 
   const yes = (b) => b ? 'yes' : 'no';
   const words = { ein: 1, eine: 1, zwei: 2, drei: 3, vier: 4 };
-  p.extract = (text, region = '', id = profileId) => {
-    if (!p.hasRecognition(id)) throw Error('Erkennungsfassung nicht verfügbar. Bitte manuell bearbeiten.');
-    const { items, values } = evaluate(text, region);
-    const f = read(text), out = {};
+  p.extract = (text, region = '', id = profileId, onInquiry) => {
+    const binding = typeof id === 'string' ? { profile: id } : id;
+    if (!p.hasRecognition(binding.profile)) {
+      throw Error('Erkennungsfassung nicht verfügbar. Bitte manuell bearbeiten.');
+    }
+    if (p.recognize) return p.recognize(text, region, binding, onInquiry);
+    return p.dogFacts(read(text), region);
+  };
+  p.dogFacts = (f, region) => {
+    const { items, values } = evaluate('', region, f);
+    const out = {};
     function set(id, keys, value, kind, reason) {
       const fields = keys.split(' ').filter(Boolean).map((k) => f[k]);
       if (fields.some((a) => a.kind === 'conflict')) kind = 'conflict';
@@ -481,6 +490,10 @@
       if (!changed(key)) continue;
       if (value(key) === skip) derive(dependent, '', 'skip');
       else if (result[dependent]?.kind === 'skip') derive(dependent, '', 'uncertain');
+    }
+    if (changed('outdoors') && base.safeGarden) {
+      if (['inside', 'free'].includes(value('outdoors'))) derive('safeGarden', '', 'skip');
+      else if (result.safeGarden?.kind === 'skip') derive('safeGarden', '', 'uncertain');
     }
     if (changed('childCount') || changed('youngest') || changed('oldest')) {
       derive('agesComplete', '', 'uncertain');

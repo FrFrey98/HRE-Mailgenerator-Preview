@@ -70,10 +70,11 @@
         (x === 'yes' ? 'Ja' : x === 'no' ? 'Nein' : x || '…')
     ).join(', ');
   }
-  function describe(g) {
+  function describe(g, definitions = p.facts) {
+    const label = (id) => definitions[id]?.label || 'Unbekannte Angabe';
     if (!g) return 'Bedingung fehlt';
     if (g.items) {
-      const parts = g.items.map(describe);
+      const parts = g.items.map((item) => describe(item, definitions));
       return parts.length < 2
         ? parts[0] || 'Bedingung fehlt'
         : `(${parts.join(g.match === 'all' ? ' UND ' : ' ODER ')})`;
@@ -367,6 +368,8 @@
       if (total > 20) throw Error('Höchstens 20 Regeln pro Baustein.');
       targets.set(r.target, total);
     }
+    const definitions = p.catalog?.(t) ?? p.facts;
+    const label = (id) => definitions[id]?.label || 'Unbekannte Angabe';
     const items = Object.create(null),
       results = Object.create(null),
       notes = [],
@@ -420,7 +423,7 @@
         continue;
       }
       item.reasons.push(
-        `${r.name || 'Regel'} – ${status}: ${describe(r.when)}. ${details}${
+        `${r.name || 'Regel'} – ${status}: ${describe(r.when, definitions)}. ${details}${
           result && r.explanation ? ' · ' + r.explanation : ''
         }`,
       );
@@ -443,6 +446,9 @@
       }
     }
     for (const id of Object.keys(s)) {
+      // Ein Widerspruch im gemeinsamen Auswahlfeld ist nur eine Aufgabe, nicht vier.
+      if (['dogs', 'cats', 'otherPets'].includes(id) && kind(s, 'pets') === 'conflict' &&
+        s.pets.sources?.length && JSON.stringify(s.pets.sources) === JSON.stringify(s[id].sources)) continue;
       if (kind(s, id) === 'conflict' && def(id)) {
         notes.push({
           id: `conflict-${id}`,

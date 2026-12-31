@@ -3,6 +3,14 @@
   app.prepareSystem = source => {
     const template = app.migrateTemplate(source);
     if (source.id === 'adoption-hund-de') template.preselection = app.selection.profile;
+    else if (app.assist?.systemAssistance) {
+      const assistance = app.assist.systemAssistance(template);
+      if (assistance) {
+        template.schemaVersion = 3;
+        template.assistance = assistance;
+        app.assertShape(template);
+      }
+    }
     return template;
   };
   app.getTemplates = async () => {

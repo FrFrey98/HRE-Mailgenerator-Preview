@@ -3,6 +3,7 @@
   const { el: e, btn: b, state: s, clone, select, input, label } = p;
   const pages = {
     home: 'Übersicht',
+    profile: 'Fragebogenprofil',
     rules: 'Vorauswahlregeln',
     notes: 'Prüfhinweise',
     maps: 'Feldzuordnungen',
@@ -29,7 +30,9 @@
       model: p.modelFor(clone(template)),
       lab: null,
       page: enabled ? requested : 'home',
-      history: history.filter((t) => p.supports(t)).map((t) => p.modelFor(t)),
+      history: history.filter((t) => p.supports(t) && p.profileFamily(t) === p.profileFamily(template)).map((t) =>
+        p.modelFor(t)
+      ),
     });
     modal.guard(() => !!s.lab?.dirty);
     modal.dialog.addEventListener('close', () => {
@@ -48,15 +51,20 @@
       );
     } else {
       const fixed = !!template.preselection;
+      let selected = template.language === 'en' ? 'adoption-hund-en' : 'adoption-hund-de';
       modal.body.append(panel(
         e('div', 'rm-section', template.name),
-        e('h1', '', 'Hundeadoption · Deutsch · Version 1'),
+        e('h1', '', fixed ? 'Hundeadoption · Deutsch · Version 1' : 'Welcher Fragebogen passt zur Vorlage?'),
+        fixed ? null : label(
+          'Fragebogenprofil',
+          select(Object.entries(p.forms).map(([id, f]) => [id, f.name]), selected, (id) => selected = id),
+        ),
         e(
           'p',
           '',
           fixed
             ? 'Diese Vorlage nutzt ein festes Paket. Für eigene Änderungen kannst du die vorgeschlagenen Regeln, Hinweise und Feldzuordnungen als eigenständige Kopie in den Entwurf übernehmen.'
-            : 'Bisher wird die Vorlage manuell verwendet. Mit diesem Profil kannst du eigene Regeln und Feldzuordnungen einrichten. Bausteine ohne Regel bleiben manuell auswählbar.',
+            : 'Das Profil legt fest, welche Angaben erkannt werden. Du startest ohne Regeln. Bausteine und Felder ordnest du danach selbst zu.',
         ),
         fixed
           ? e(
@@ -77,8 +85,8 @@
           'Nur der Entwurf ändert sich. Verhalten mit erfundenen Angaben prüfen und vor der Nutzung gesondert freigeben. Ohne Übernahme bleibt die bisherige Arbeitsweise erhalten.',
         ),
         row(
-          b(fixed ? 'Als bearbeitbare Regeln übernehmen' : 'Hundeadoption einrichten', () => {
-            if (commit(p.enable(template))) enter();
+          b(fixed ? 'Als bearbeitbare Regeln übernehmen' : 'Profil einrichten', () => {
+            if (commit(p.enable(template, selected + '@1'))) enter();
           }, 'primary'),
           fixed
             ? b('Vorschlag testen', () =>
@@ -142,14 +150,19 @@
       e(
         'div',
         'panel rm-start stack',
-        e('div', 'rm-section', 'Entwurf · Hundeadoption · Deutsch · Version 1'),
+        e('div', 'rm-section', 'Entwurf · ' + p.forms[p.profileFamily(t)].name),
         e('h1', '', t.name),
         e(
           'p',
           '',
           'Welche Rückfragen passen zur Selbstauskunft? Lege fest, wann ein Baustein vorgeschlagen wird. Prüfe das Ergebnis mit erfundenen Angaben.',
         ),
-        row(b('Selbstauskunft testen', test, 'primary'), go('rules', 'Regeln ansehen'), go('help', 'So geht’s')),
+        row(
+          b('Selbstauskunft testen', test, 'primary'),
+          go('profile', 'Erkennung anpassen'),
+          go('rules', 'Regeln ansehen'),
+          go('help', 'So geht’s'),
+        ),
       ),
     );
     const grid = e('div', 'rm-grid');
@@ -189,7 +202,9 @@
   }
 
   function list(root, notes, problems) {
-    const m = s.model, base = s.history.at(-1), sys = p.systemRules();
+    const m = s.model, base = s.history.at(-1), definitions = p.catalog(m.t);
+    const source = HRE.templates.find((t) => t.id === p.profileFamily(m.t));
+    const sys = source ? p.modelFor(HRE.prepareSystem(source)).rules : [];
     const f = admin.filters[s.page] ??= {
       q: '',
       filter: '',
@@ -204,7 +219,7 @@
     const name = (r) => r.name || block(r)?.label || 'Neue Regel';
     const category = (r) =>
       notes
-        ? p.facts[p.factIds(r.when)[0]]?.group
+        ? definitions[p.factIds(r.when)[0]]?.group
         : m.t.categories.find((c) => c.id === block(r)?.categoryId)?.label;
     const matches = (r, k) => {
       switch (k) {
@@ -251,7 +266,7 @@
           (r.effect === 'note') !== notes || f.target && r.target !== f.target || !matches(r, f.status) ||
           !matches(r, f.filter)
         ) continue;
-        const summary = p.describe(r.when);
+        const summary = p.describe(r.when, definitions);
         if (
           ![name(r), category(r), summary, block(r)?.label, r.note, r.explanation, r.description].join(' ')
             .toLowerCase().includes(f.q.toLowerCase())
@@ -259,7 +274,7 @@
         const group = ({
           category: category(r),
           target: block(r)?.label,
-          fact: p.facts[p.factIds(r.when)[0]]?.label,
+          fact: definitions[p.factIds(r.when)[0]]?.label,
           effect: effects[r.effect],
           status: r.enabled ? 'Aktiv' : 'Inaktiv',
           all: 'Alle',
@@ -380,7 +395,7 @@
       filters.query = term;
       area.replaceChildren();
       const groups = new Map();
-      for (const def of Object.values(p.facts)) {
+      for (const def of Object.values(p.catalog(s.model.t))) {
         const options = def.type === 'boolean' ? 'Ja · Nein' : def.options?.map((o) => o[1]).join(' · ');
         if (
           ![def.label, def.group, def.question, def.help, options].join(' ').toLowerCase().includes(
@@ -443,7 +458,7 @@
       notes: m.rules.filter((r) => r.effect === 'note').length,
       maps: m.maps.length,
       issues: issues.filter((x) => x.level !== 'info').length,
-      facts: Object.keys(p.facts).length,
+      facts: Object.keys(p.catalog(m.t)).length,
     };
     const nav = e('nav', 'rm-nav'), root = e('div', 'stack');
     nav.setAttribute('aria-label', 'Vorauswahl');
@@ -463,6 +478,14 @@
       case 'rules':
       case 'notes':
         list(root, s.page === 'notes', issues);
+        break;
+      case 'profile':
+        p.renderProfile(root, (next) => {
+          if (!commit(next)) return false;
+          render();
+          p.toast('Fragebogenprofil im Entwurf geändert. Bitte die Erkennung testen.');
+          return true;
+        });
         break;
       case 'facts':
         facts(root);

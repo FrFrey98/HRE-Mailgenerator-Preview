@@ -157,6 +157,9 @@
       entries.set(key, { label, value: signature([profile, content]), targets: targets.map(blockStand) });
     }
     add('profile', `Fragebogenprofil ${profile}`, profile);
+    for (const q of t.assistance.questions ?? []) {
+      add(`question:${q.key}`, `Erkennung „${q.title ?? app.assist.questionLabels[q.key]}“`, q);
+    }
     for (const { name, description, ...rule } of rules) {
       const note = rule.effect === 'note';
       const label = name || blocks.get(rule.target)?.label || rule.id;
@@ -265,17 +268,24 @@
     const effects = { auto: 'Vorauswählen', check: 'Zur Prüfung vorschlagen', note: 'Hinweis anzeigen' };
     const levels = { important: 'Wichtig', check: 'Prüfen', info: 'Information' };
     const modes = { auto: 'Vorausfüllen', confirm: 'Einzeln bestätigen', guide: 'Nur als Orientierung' };
+    for (const q of template.assistance?.questions ?? []) {
+      add(`question:${q.key}`, `Erkennung „${q.title ?? app.assist.questionLabels[q.key]}“`, {
+        Bezeichnung: q.title, Frage: q.prompt, Formulierungen: q.aliases.join('\n'),
+        Antwortvarianten: q.answers.map(x=>`${x.text} → ${x.value}`).join('\n')
+      });
+    }
+    const definitions = template.assistance && app.assist.catalog?.(template);
     for (const rule of template.assistance?.rules ?? []) {
       const kind = rule.effect === 'note' ? 'Hinweis' : 'Vorauswahlregel';
       add(`rule:${rule.id}`, `${kind} „${rule.name || label(blocks, rule.target) || rule.id}“`, {
-        Name: rule.name, Aktiv: rule.enabled, Bedingungen: app.assist.describe(rule.when),
+        Name: rule.name, Aktiv: rule.enabled, Bedingungen: app.assist.describe(rule.when, definitions),
         Wirkung: effects[rule.effect], Ziel: rule.target ? links([rule.target]) : '', Beschreibung: rule.description,
         Erklärung: rule.explanation, Hinweistext: rule.note, Wichtigkeit: levels[rule.level],
         Handlungsempfehlung: rule.help, Hintergrund: rule.background, Verweise: links(rule.refs)
       });
     }
     for (const map of template.assistance?.maps ?? []) {
-      const fact = app.assist.facts[map.fact];
+      const fact = (definitions ?? app.assist.facts)[map.fact];
       const names = new Map(fact?.options ?? [['yes', 'Ja'], ['no', 'Nein']]);
       const choices = new Map(fieldMap.get(map.field)?.options?.map(o => [o.id, o.label]));
       choices.set(':check', 'Manuell prüfen'); choices.set(':skip', 'Nicht übernehmen');

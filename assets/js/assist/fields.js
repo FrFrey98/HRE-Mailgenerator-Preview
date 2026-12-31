@@ -239,7 +239,7 @@
       list.replaceChildren();
       for (const { field: f, block } of rows) {
         const links = maps.filter((m) => m.field === f.id), m = links[0];
-        const source = p.facts[m?.fact]?.label ??
+        const source = p.catalog(t)[m?.fact]?.label ??
           (m ? 'Quelle fehlt' : 'Manuell');
         const problem = links.length > 1 ? 'Mehrere Quellen' : m && issue(f, m, t.schemaVersion);
         if (
@@ -344,7 +344,7 @@
     const dialog = p.modal(`Feldzuordnung · ${f.label}`, true);
     let edited = false, tested = false;
     dialog.guard(() => edited || tested);
-    const sources = Object.entries(p.facts).filter(([key]) => compatible(f, key)).map((
+    const sources = Object.entries(p.catalog(model.t)).filter(([key]) => compatible(f, key)).map((
       [key, d],
     ) => [key, d.label + (d.type === 'period' ? ' · Zeitraum' : '')]);
     const config = el('div', 'stack'),
@@ -422,7 +422,7 @@
           : '';
         return;
       }
-      const fact = p.facts[draft.fact];
+      const fact = p.catalog(model.t)[draft.fact];
       let kind = 'clear', value = fact.type === 'multi' ? [] : '';
       const output = el('div');
       output.setAttribute('aria-live', 'polite');

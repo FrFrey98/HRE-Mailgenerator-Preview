@@ -98,8 +98,8 @@
     }
     return notes;
   }
-  function evaluate(text, region = '') {
-    const f = p.read(text), items = {}, values = {}, notes = internalNotes(f);
+  function evaluate(text, region = '', f = p.read(text)) {
+    const items = {}, values = {}, notes = internalNotes(f);
     function put(id, mode, reason, keys, kind) {
       const fields = keys.map((key) => f[key]);
       if (fields.some((field) => field.kind === 'conflict')) {

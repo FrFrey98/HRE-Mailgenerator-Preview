@@ -86,6 +86,7 @@
       const messages = [];
       if (test) messages.push('Testmodus · Nur fiktive Angaben verwenden. Änderungen bleiben im Test, Kopieren ist deaktiviert.');
       if (usingSystem && !test) messages.push('Systemvorlage zur Erprobung · Bitte nur erfundene Angaben verwenden.');
+      if (template.language === 'en') messages.push('Die Antwortmail ist auf Englisch. Bitte eigene Rückfragen auf Englisch schreiben.');
       if (retained) {
         messages.push(preferClub() ? 'Für neue Selbstauskünfte ist eine Vereinsvorlage verfügbar.' :
           current ? `Für neue Selbstauskünfte ist Version ${current.version} verfügbar.` :
@@ -145,6 +146,8 @@
     function start(next, focus = true, initial) {
       selection?.dispose();
       template = next;
+      mail.lang = template.language;
+      $('custom').lang = template.language;
       usingSystem = systems.includes(next);
       fallback = usingSystem && systems.includes(catalog[0]);
       updatePicker();
@@ -168,7 +171,7 @@
         }
         app.restoreInputs(state, fields, $);
       }
-      selection = app.selection.attach({ root, $, template, test, initial,
+      selection = app.selection.attach({ root, $, template, test, initial, usingSystem,
         pinned: () => !test && pinned(),
         apply(next) {
           if (state.editor) return;

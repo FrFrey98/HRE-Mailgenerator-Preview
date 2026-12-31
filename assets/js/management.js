@@ -2,8 +2,8 @@
   const $ = id => document.getElementById(id);
   const root = $('management'), nav = $('mg-nav'), page = $('mg-page');
   const generator = document.querySelector('main');
-  const [source] = await app.getTemplates();
-  const system = app.prepareSystem(source);
+  const systems = (await app.getTemplates()).map(app.prepareSystem);
+  let selectedSystem = systems[0];
   const privacy = 'Nur allgemeine Vorlagendaten weitergeben. Vor der Weitergabe auf personenbezogene Angaben prüfen.';
   const states = { editing: 'In Bearbeitung', review: 'Zur Prüfung', returned: 'Überarbeitung erforderlich' };
   const events = app.eventLabels;
@@ -170,8 +170,9 @@
     introduction: '', closing: '', variables: [], categories: [], blocks: [] });
   function create(source) {
     reset('Neue Vorlage');
-    const sources = [empty(), system, ...stock.data.items.map(current)];
-    const selector = options(sources.map((t, i) => [String(i), ['Leere Vorlage', 'Systemvorlage'][i] || t.name]));
+    const sources = [empty(), ...systems, ...stock.data.items.map(current)];
+    const selector = options(sources.map((t, i) => [String(i),
+      !i ? 'Leere Vorlage' : systems.includes(t) ? `Systemvorlage · ${t.name}` : t.name]));
     selector.selectedIndex = Math.max(0, sources.indexOf(source));
     const name = el('input'), language = options([['de', 'Deutsch'], ['en', 'Englisch']]), description = el('textarea');
     name.type = 'text'; name.maxLength = 150; description.maxLength = 5000;
@@ -231,8 +232,21 @@
       if (!grid.children.length) grid.append(el('p', 'Keine passenden Vereinsvorlagen.'));
     }
     search.oninput = filter.onchange = draw; draw();
-    if (!archived) page.append(el('h3', 'Geschützte Systemvorlage'), el('p', `${system.name} · zur Erprobung, nicht fachlich oder rechtlich freigegeben.`),
-      row(action('Systemvorlage verwenden', () => create(system)), action('Systemvorlage testen', () => test(system, list))));
+    if (!archived) {
+      const picker = options(systems.map(t => [t.id, t.name]));
+      const hint = el('p');
+      picker.value = selectedSystem.id;
+      picker.onchange = () => {
+        selectedSystem = systems[picker.selectedIndex];
+        hint.textContent = selectedSystem.preselection || app.assist.supports(selectedSystem)
+          ? 'Mit automatischer Vorauswahl und geführter Antwortmail.'
+          : 'Bausteine bitte selbst auswählen. Für diesen Fragebogen gibt es noch keine automatische Erkennung.';
+      };
+      picker.onchange();
+      page.append(el('h3', 'Geschützte Systemvorlagen'), input('Selbstauskunft', picker), hint,
+        el('p', 'Nur zur Erprobung, nicht fachlich oder rechtlich freigegeben.'),
+        row(action('Systemvorlage verwenden', () => create(selectedSystem)), action('Systemvorlage testen', () => test(selectedSystem, list))));
+    }
   }
   async function openItem(item) {
     if (!item.draft) item = await alter(item, 'edit', entry => { entry.draft = structuredClone(app.latest(entry)); entry.status = 'editing'; });
@@ -243,7 +257,7 @@
     editingId = item.id;
     const template = structuredClone(item.draft);
     editor = app.mountDesigner(page, {
-      template, templates: [system, ...stock.data.items.filter(other => other !== item).map(other => structuredClone(current(other)))],
+      template, templates: [...systems, ...stock.data.items.filter(other => other !== item).map(other => structuredClone(current(other)))],
       versions: item.versions.map(v => v.template),
       stage: item.status, status: () => lastStatus,
       releaseIssues: draft => app.releaseIssues({ ...item, draft }),
@@ -272,7 +286,7 @@
     }), view);
     const errors = app.inspectTemplate(t).filter(x => x.level === 'error');
     if (errors.length) view.append(el('p', `Vor dem Test korrigieren: ${errors[0].message}`, 'error'));
-    else testDirty = app.mountTest(view, t, undefined, t === system);
+    else testDirty = app.mountTest(view, t, undefined, systems.includes(t));
   }
   function history(item) {
     reset('Versionsverlauf · ' + current(item).name);

@@ -1,6 +1,6 @@
 // One controller per generator, including each isolated editor test session.
 ((app, p) => {
-  function attach({ root, $, template, test, initial, apply, pinned }) {
+  function attach({ root, $, template, test, initial, usingSystem, apply, pinned }) {
     root.querySelector('.sa-entry')?.remove();
     const entry = document.createElement('div');
     entry.className = 'sa-entry';
@@ -9,13 +9,17 @@
     start.className = 'sa-start';
     start.textContent = 'Selbstauskunft einfügen';
     if (!p.compatible(template)) {
+      if (usingSystem) {
+        entry.textContent = 'Für diesen Fragebogen gibt es noch keine automatische Erkennung. Bitte den Vornamen eintragen und die passenden Bausteine auswählen.';
+        return null;
+      }
       start.disabled = true;
       const info = document.createElement('span');
       const canEnable = !template.preselection && p.supportsProfile(template);
       info.textContent = canEnable
         ? 'Vorlage ohne Vorauswahl. Im Entwurf unter „Vorlageneinstellungen“ die Vorauswahl aktivieren und die Vorlage erneut freigeben.'
-        : 'Diese Vorlagenversion passt nicht zur Vorauswahl für Hundeadoption. Bitte manuell auswählen.';
-      if (!test) info.append(' Alternativ oben unter „Vorlage“ die Systemvorlage wählen.');
+        : 'Für diese Vorlage ist keine passende Auswertung verfügbar. Bitte die Bausteine manuell auswählen.';
+      if (!test && canEnable) info.append(' Alternativ oben unter „Vorlage“ die Systemvorlage für die deutsche Hundeadoption wählen.');
       entry.append(start, info);
       return null;
     }

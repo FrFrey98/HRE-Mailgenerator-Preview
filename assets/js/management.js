@@ -3,14 +3,14 @@
   const root = $('management'), nav = $('mg-nav'), page = $('mg-page');
   const generator = document.querySelector('main');
   const systems = (await app.getTemplates()).map(app.prepareSystem);
-  let selectedSystem = systems[0];
+  const rows = () => app.templateRows(stock.data, systems);
   const privacy = 'Nur allgemeine Vorlagendaten weitergeben. Vor der Weitergabe auf personenbezogene Angaben prüfen.';
   const states = { editing: 'In Bearbeitung', review: 'Zur Prüfung', returned: 'Überarbeitung erforderlich' };
   const events = app.eventLabels;
   let editor, editingId, lastStatus, testDirty, busy = false;
   const stock = app.workspace(showStatus, confirmMigration);
   const find = id => stock.data.items.find(item => item.id === id);
-  const current = item => item.draft ?? app.latest(item);
+  const current = item => item.draft ?? app.latest(item) ?? systems.find(t => t.id === item.originalId);
   const time = iso => new Date(iso).toLocaleString('de-DE');
   const today = days => {
     const date = new Date();
@@ -97,7 +97,7 @@
       updateCatalog();
     }));
   }
-  const updateCatalog = () => app.setCatalog(app.catalog(stock.data));
+  const updateCatalog = () => app.setTemplateRows(rows());
   async function locked(operation) {
     if (busy) throw Error('Speichervorgang läuft.');
     busy = root.inert = true;
@@ -170,9 +170,10 @@
     introduction: '', closing: '', variables: [], categories: [], blocks: [] });
   function create(source) {
     reset('Neue Vorlage');
-    const sources = [empty(), ...systems, ...stock.data.items.map(current)];
-    const selector = options(sources.map((t, i) => [String(i),
-      !i ? 'Leere Vorlage' : systems.includes(t) ? `Systemvorlage · ${t.name}` : t.name]));
+    const sources = [empty(), ...rows().map(r => r.current)];
+    // Auch ein nur geöffneter, noch nicht gespeicherter Entwurf kann dupliziert werden.
+    if (source && !sources.includes(source)) sources.splice(1, 0, source);
+    const selector = options(sources.map((t, i) => [String(i), i ? t.name : 'Leere Vorlage']));
     selector.selectedIndex = Math.max(0, sources.indexOf(source));
     const name = el('input'), language = options([['de', 'Deutsch'], ['en', 'Englisch']]), description = el('textarea');
     name.type = 'text'; name.maxLength = 150; description.maxLength = 5000;
@@ -193,82 +194,132 @@
   }
   function list(archived = false) {
     const title = archived ? 'Archiv' : 'Vorlagen';
-    reset(title, title);
-    const search = el('input'), filter = options([['all', 'Alle'], ['draft', 'Mit Entwurf'], ['review', 'Zur Prüfung'], ['live', 'Freigegeben']]);
+    reset(archived ? title : 'Meine Vorlagen', title);
+    const search = el('input'), filter = options([['all', 'Alle'], ['draft', 'Mit Entwurf'], ['review', 'Zur Prüfung'],
+      ...(archived ? [] : [['live', 'Aktiv']])]);
     search.type = 'search'; search.placeholder = 'Vorlagen suchen'; search.setAttribute('aria-label', 'Vorlagen suchen');
     filter.setAttribute('aria-label', 'Status filtern');
     const controls = row(search, filter), grid = el('div', '', 'mg-grid');
-    if (!archived) controls.append(action('Neue Vorlage', () => create(), true));
+    if (!archived) {
+      controls.append(action('Neue Vorlage', () => create(), true));
+      page.append(el('p', 'Änderungen werden erst nach der Freigabe für neue Mails verwendet. Die mitgelieferten Originale dienen nur zur Erprobung.'));
+    }
     page.append(controls, grid);
     function draw() {
       grid.replaceChildren();
-      for (const item of stock.data.items) {
-        const t = current(item), live = app.latest(item);
-        if (item.archived !== archived || !t.name.toLowerCase().includes(search.value.trim().toLowerCase())) continue;
-        if ((filter.value === 'draft' && !item.draft) || (filter.value === 'review' && item.status !== 'review') || (filter.value === 'live' && !live)) continue;
-        const card = el('article', '', 'card');
-        card.append(el('h3', t.name || 'Unbenannter Entwurf'), el('p', `${t.language === 'de' ? 'Deutsch' : 'Englisch'} · ${live ? `Version ${item.versions.at(-1).number} freigegeben` : 'Noch keine Freigabe'}`));
-        if (item.draft) card.append(el('strong', states[item.status]));
-        card.append(el('p', `${t.categories.length} Kategorien · ${t.blocks.length} Textbausteine`), el('small', `Geändert: ${time(item.updatedAt)}`));
-        if (app.inspectTemplate(t).some(x => x.level === 'review')) card.append(el('p', 'Prüfbedarf vorhanden', 'error'));
-        if (!archived) card.append(action(item.draft ? (item.status === 'review' ? 'Prüfen' : 'Fortsetzen') : 'Bearbeiten', () => openItem(item), true));
-        const more = el('details');
-        more.append(el('summary', 'Weitere Aktionen'), action('Vorschau', () => test(t, () => list(archived))), action('Duplizieren', () => create(t)));
-        if (live) more.append(action('Versionsverlauf', () => history(item)), action('Freigabe exportieren', async () => {
-          if (await ask('Version exportieren?', privacy, 'Exportieren')) download('single', live);
-        }));
-        if (item.draft && !archived) more.append(action('Entwurf verwerfen', async () => {
-          if (!await ask('Entwurf verwerfen?', live ? 'Die freigegebene Version bleibt erhalten.' : 'Diese Vorlage hat noch keine Version. Der Entwurf wird stattdessen archiviert.', live ? 'Entwurf verwerfen' : 'Archivieren')) return;
-          await alter(item, live ? 'discard' : 'archive', entry => {
-            if (live) { entry.draft = null; entry.status = 'editing'; entry.restoredFrom = null; } else entry.archived = true;
-          }); list();
-        }));
-        more.append(action(archived ? 'Reaktivieren' : 'Archivieren', async () => {
-          if (!archived && !await ask('Vorlage archivieren?', 'Die Vorlage ist nicht mehr für neue Antwortmails verfügbar. Die Historie bleibt erhalten.', 'Archivieren')) return;
-          await alter(item, archived ? 'activate' : 'archive', entry => { entry.archived = !archived; }); list(archived);
-        }));
-        card.append(more); grid.append(card);
+      for (const entry of rows()) {
+        const { item, current: t, available } = entry;
+        if (Boolean(item?.archived) !== archived || ![t, available].some(v => v?.name.toLowerCase().includes(search.value.trim().toLowerCase()))) continue;
+        if ((filter.value === 'draft' && !item?.draft) || (filter.value === 'review' && item?.status !== 'review') || (filter.value === 'live' && !available)) continue;
+        grid.append(templateCard(entry, archived));
       }
-      if (!grid.children.length) grid.append(el('p', 'Keine passenden Vereinsvorlagen.'));
+      if (!grid.children.length) grid.append(el('p', 'Keine passenden Vorlagen.'));
     }
     search.oninput = filter.onchange = draw; draw();
-    if (!archived) {
-      const picker = options(systems.map(t => [t.id, t.name]));
-      const hint = el('p');
-      picker.value = selectedSystem.id;
-      picker.onchange = () => {
-        selectedSystem = systems[picker.selectedIndex];
-        hint.textContent = selectedSystem.preselection || app.assist.supports(selectedSystem)
-          ? 'Mit automatischer Vorauswahl und geführter Antwortmail.'
-          : 'Bausteine bitte selbst auswählen. Für diesen Fragebogen gibt es noch keine automatische Erkennung.';
-      };
-      picker.onchange();
-      page.append(el('h3', 'Geschützte Systemvorlagen'), input('Selbstauskunft', picker), hint,
-        el('p', 'Nur zur Erprobung, nicht fachlich oder rechtlich freigegeben.'),
-        row(action('Systemvorlage verwenden', () => create(selectedSystem)), action('Systemvorlage testen', () => test(selectedSystem, list))));
-    }
   }
-  async function openItem(item) {
-    if (!item.draft) item = await alter(item, 'edit', entry => { entry.draft = structuredClone(app.latest(entry)); entry.status = 'editing'; });
-    if (item.status === 'review') review(item); else edit(item);
+  function templateCard(entry, archived) {
+    const { item, original, current: t, available, released } = entry;
+    const card = el('article', '', 'card'), more = el('details'), buttons = row();
+    const open = target => item ? openItem(item, target) : edit(app.originalDraft(original, app.nextId()), target);
+    const state = archived ? 'Archiviert' : available ? 'Aktiv' : released ? 'Deaktiviert' : 'Noch nicht aktiv';
+    card.append(el('small', `${state} · ${t.language === 'de' ? 'Deutsch' : 'Englisch'}`),
+      el('h3', t.name || 'Unbenannter Entwurf'));
+    if (released) card.append(el('small', `Version ${released.version} freigegeben`));
+    if (item?.draft) {
+      card.append(el('strong', `Entwurf · ${states[item.status]}`));
+      if (app.inspectTemplate(t).some(x => x.level === 'review')) card.append(el('small', 'Prüfbedarf vorhanden'));
+      if (available) card.append(el('small', `Für neue Mails: ${available.name}${released ? '' : ' (Original)'}`));
+    }
+    if (item) card.append(el('small', `Geändert: ${time(item.updatedAt)}`));
+    if (!archived) {
+      const label = item?.status === 'review' ? 'Prüfen' : item?.draft ? 'Weiter bearbeiten' : 'Bearbeiten';
+      buttons.append(action(label, () => open(), true));
+    }
+    buttons.append(action(item?.draft ? 'Entwurf testen' : 'Testen', () => test(t, () => list(archived))));
+    more.append(el('summary', 'Weitere Aktionen'));
+    if (released) more.append(action('Versionsverlauf', () => history(item)));
+    if (original && (released || item?.draft)) {
+      more.append(action('Mit Original vergleichen', () => {
+        reset('Vergleich mit dem Original');
+        page.append(action('Zurück', () => list(archived)), el('p', `Original → ${item.draft ? 'Entwurf' : 'Freigabe'}: ${t.name}`));
+        const view = el('div'); page.append(view);
+        app.renderComparison(view, app.originalDraft(original, item.id).draft, t);
+      }));
+      if (!archived) more.append(action('Original wiederherstellen', () => restoreOriginal(entry)));
+    }
+    more.append(action('Duplizieren', () => create(t)));
+    if (!archived && item?.status !== 'review') more.append(action('Umbenennen', async () => {
+      await open('general');
+      const name = page.querySelector('input[data-key="name"]');
+      name?.focus(); name?.select();
+    }));
+    if (item?.draft && available) more.append(action('Aktive Fassung testen', () => test(available, list)));
+    if (released) more.append(action('Freigabe exportieren', async () => {
+      if (await ask('Version exportieren?', privacy, 'Exportieren')) download('single', released);
+    }));
+    if (item?.draft && !archived) more.append(action('Entwurf verwerfen', () => discard(entry)));
+    more.append(action(archived ? 'Reaktivieren' : 'Deaktivieren', async () => {
+      if (!archived && !await ask('Vorlage deaktivieren?', 'Die Vorlage ist nicht mehr für neue Mails verfügbar. Im Archiv kannst du sie reaktivieren. Laufende Mails und die Historie bleiben erhalten.', 'Deaktivieren')) return;
+      if (item) await alter(item, archived ? 'activate' : 'archive', target => { target.archived = !archived; });
+      else await commit(data => {
+        const target = app.originalDraft(original, app.nextId());
+        target.draft = null;
+        target.archived = true;
+        data.items.push(target); app.record(data, 'archive', target.id);
+      });
+      list(archived);
+    }));
+    card.append(buttons, more);
+    return card;
+  }
+  async function restoreOriginal({ item, original }) {
+    const message = item.draft ? 'Dein bisheriger Entwurf wird durch das Original ersetzt. Nicht freigegebene Änderungen gehen verloren.' : 'Das Original wird als neuer Entwurf geöffnet.';
+    if (!await ask('Original wiederherstellen?', `${message} Die Freigaben bleiben erhalten.`, item.draft ? 'Entwurf ersetzen' : 'Als Entwurf öffnen')) return;
+    edit(await alter(item, 'restore', target => {
+      target.draft = app.originalDraft(original, target.id).draft;
+      target.status = 'editing'; target.restoredFrom = null;
+    }));
+  }
+  async function discard({ item, released, original }) {
+    const message = released ? 'Die freigegebene Version bleibt erhalten.' : original ? 'Nur der Entwurf wird gelöscht. Das Original bleibt aktiv.' : 'Diese Vorlage hat noch keine Version. Der Entwurf wird stattdessen archiviert.';
+    if (!await ask('Entwurf verwerfen?', message, released || original ? 'Entwurf verwerfen' : 'Archivieren')) return;
+    await alter(item, released || original ? 'discard' : 'archive', target => {
+      if (released || original) { target.draft = null; target.status = 'editing'; target.restoredFrom = null; }
+      else target.archived = true;
+    });
+    list();
+  }
+  async function openItem(item, target) {
+    if (!item.draft) item = await alter(item, 'edit', entry => {
+      entry.draft = app.latest(entry) ? structuredClone(app.latest(entry)) : app.originalDraft(current(entry), entry.id).draft;
+      entry.status = 'editing';
+    });
+    if (item.status === 'review') review(item); else edit(item, target);
   }
   function edit(item, target) {
     reset('', '', true);
     editingId = item.id;
     const template = structuredClone(item.draft);
+    function keepDraft() {
+      if (find(item.id)) return;
+      stock.data.items.push(item);
+      app.record(stock.data, 'edit', item.id);
+      stock.changed();
+    }
     editor = app.mountDesigner(page, {
-      template, templates: [...systems, ...stock.data.items.filter(other => other !== item).map(other => structuredClone(current(other)))],
+      template, templates: rows().filter(r => r.item !== item && (!r.original || r.original.id !== item.originalId)).map(r => structuredClone(r.current)),
       versions: item.versions.map(v => v.template),
       stage: item.status, status: () => lastStatus,
       releaseIssues: draft => app.releaseIssues({ ...item, draft }),
       onChange(t, confirmation) {
+        keepDraft();
         item.draft = structuredClone(t);
         if (!confirmation) item.status = 'editing';
         item.updatedAt = new Date().toISOString();
         stock.changed();
       },
-      onBack: () => { stock.save(); list(); }, onSave: () => stock.save(),
-      onReview: () => review(item), onHistory: () => history(item), onDuplicate: () => create(item.draft),
+      onBack: () => { stock.save(); list(); }, onSave: () => { keepDraft(); return stock.save(); },
+      onReview: () => { keepDraft(); review(item); }, onHistory: () => history(item), onDuplicate: () => create(item.draft),
       onGenerator: () => navigate(false),
       onBackup: () => { try { backup(); } catch (error) { note(error.message); } }
     });
@@ -313,6 +364,8 @@
   function review(item) {
     reset('Vorlagenprüfung · ' + item.draft.name);
     const t = item.draft, previous = app.latest(item), pending = item.status === 'review';
+    const original = systems.find(source => source.id === item.originalId);
+    const baseline = previous ?? (original ? app.originalDraft(original, item.id).draft : null);
     const issues = app.releaseIssues(item);
     page.append(action('Zum Editor', () => edit(item)), el('p', `Bisher: ${item.versions.at(-1)?.number ?? 'keine Freigabe'} · Nächste Version: ${item.versions.length + 1}`));
     const labels = { error: 'Fehler', review: 'Prüfbedarf', warning: 'Warnung', info: 'Hinweis' };
@@ -335,13 +388,13 @@
     }
     const comparison = el('div');
     const summary = el('details');
-    const changes = app.compareTemplates(previous ?? null, t);
+    const changes = app.compareTemplates(baseline, t);
     summary.append(el('summary', `Änderungen vergleichen · ${changes.length}`), comparison);
     const removed = changes.some(change => change.removedReview);
     if (removed) page.append(el('p','Achtung: Besonderer Prüfbedarf wurde entfernt. Bitte die Änderungen kontrollieren.', 'error'));
     summary.open = removed;
     page.append(summary);
-    app.renderReviewComparison(comparison, previous ?? null, t);
+    app.renderReviewComparison(comparison, baseline, t);
     const errors = issues.some(x => x.level === 'error');
     if (!errors) page.append(action('Vorschau testen', () => test(t, () => review(item))));
     if (!pending) {
@@ -406,7 +459,7 @@
   function help() {
     reset('Hilfe', 'Hilfe');
     for (const [title, body] of [
-      ['Erste Schritte', 'Unter Vorlagen die Systemvorlage verwenden, einen Namen vergeben und den Entwurf erstellen. Die Systemvorlage selbst bleibt unverändert.'],
+      ['Erste Schritte', 'Unter „Meine Vorlagen“ direkt Bearbeiten oder Testen wählen. Änderungen landen im Entwurf. Das Original bleibt erhalten.'],
       ['Vorauswahl', 'Im Editor „Vorauswahl“ öffnen, auf kleinen Bildschirmen unter „Weitere Aktionen“. Eigene Regeln gelten erst nach Prüfung und Freigabe.'],
       ['Bearbeiten', 'Kategorie und Textbaustein in der Struktur auswählen. Platzhalter über die Einfügehilfe einsetzen. Allgemeine Felder stehen überall zur Verfügung, Zusatzfelder nur im eigenen Baustein.'],
       ['Prüfen und freigeben', 'Mit fiktiven Angaben testen. Fehler korrigieren, besondere Prüfungen tatsächlich durchführen und bestätigen. Zur Prüfung vorlegen, Änderungen beschreiben und freigeben.'],

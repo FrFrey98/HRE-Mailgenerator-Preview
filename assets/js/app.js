@@ -62,10 +62,11 @@
       edit.querySelector('span').textContent = editing ? 'Zurück zur Zusammenstellung' : 'E-Mail individuell bearbeiten';
     }
 
-    // Vereinsvorlagen können dieselbe ID wie eine Systemvorlage besitzen.
-    const keyOf = item => systems.includes(item) ? `:system:${item.id}` : item.id;
-    const latest = () => catalog.find(item => item.id === template?.id && systems.includes(item) === usingSystem);
-    const preferClub = () => fallback && !systems.includes(catalog[0]);
+    // Der Auswahlplatz bleibt beim Wechsel vom Original zur ersten Freigabe gleich.
+    const slots = new WeakMap();
+    const keyOf = item => slots.get(item) ?? item?.id;
+    const latest = () => catalog.find(item => keyOf(item) === keyOf(template));
+    const preferClub = () => fallback && catalog.length && !slots.has(catalog[0]);
     const pinned = () => preferClub() || JSON.stringify(latest()) !== JSON.stringify(template);
     const nextCase = () => preferClub() ? catalog[0] : latest() ?? catalog[0];
     const title = item => `${item.name || 'Ohne Namen'} · ${item.language.toUpperCase()} · Version ${item.version}`;
@@ -79,16 +80,19 @@
         picker.add(option);
       }
       for (const item of catalog) {
-        const label = systems.includes(item) ? `Systemvorlage · ${title(item)}` : title(item);
-        picker.add(new Option(label, keyOf(item)));
+        const label = catalog.some(other => other !== item && other.name === item.name)
+          ? `${title(item)}${slots.has(item) ? ' · Standard' : ''}` : item.name;
+        const option = new Option(label, keyOf(item));
+        option.title = title(item);
+        picker.add(option);
       }
       picker.value = retained ? '' : keyOf(current);
       const messages = [];
       if (test) messages.push('Testmodus · Nur fiktive Angaben verwenden. Änderungen bleiben im Test, Kopieren ist deaktiviert.');
-      if (usingSystem && !test) messages.push('Systemvorlage zur Erprobung · Bitte nur erfundene Angaben verwenden.');
+      if (usingSystem && !test) messages.push('Vorlage zur Erprobung · Bitte nur erfundene Angaben verwenden.');
       if (template.language === 'en') messages.push('Die Antwortmail ist auf Englisch. Bitte eigene Rückfragen auf Englisch schreiben.');
       if (retained) {
-        messages.push(preferClub() ? 'Für neue Selbstauskünfte ist eine Vereinsvorlage verfügbar.' :
+        messages.push(preferClub() ? 'Für neue Selbstauskünfte ist eine weitere Vorlage verfügbar.' :
           current ? `Für neue Selbstauskünfte ist Version ${current.version} verfügbar.` :
           'Diese Vorlage ist für neue Selbstauskünfte nicht mehr aktiv.');
         messages.push(`Die laufende Mail bleibt bei Version ${template.version}.`);
@@ -145,11 +149,23 @@
 
     function start(next, focus = true, initial) {
       selection?.dispose();
+      root.querySelector('.toolbar').hidden = root.querySelector('.columns').hidden = !next;
       template = next;
+      if (!next) {
+        state = selection = fields = result = samples = null;
+        started = fallback = false;
+        picker.replaceChildren();
+        mail.value = $('custom').value = '';
+        for (const section of [$('personal'), $('blocks')]) section.replaceChildren(section.querySelector('h2'));
+        clearCopyStatus();
+        notice.textContent = 'Keine aktive Vorlage. Unter „Vorlagen verwalten“ kannst du eine Vorlage im Archiv reaktivieren oder einen Entwurf freigeben.';
+        notice.hidden = false;
+        return;
+      }
       mail.lang = template.language;
       $('custom').lang = template.language;
       usingSystem = systems.includes(next);
-      fallback = usingSystem && systems.includes(catalog[0]);
+      fallback = usingSystem && slots.has(catalog[0]);
       updatePicker();
       state = app.newState(template.id);
       fields = app.renderInputs(template, $, prefix);
@@ -193,9 +209,14 @@
       if (focus) inputs.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus();
     }
 
-    function setTemplates(items, systemItems = []) {
-      systems = systemItems;
-      catalog = [...items, ...systems];
+    function setTemplates(rows) {
+      systems = [];
+      catalog = rows.filter(row => row.available).map(({ available, original, key }) => {
+        const snapshot = structuredClone(available);
+        if (original) slots.set(snapshot, key);
+        if (original === available) systems.push(snapshot);
+        return snapshot;
+      });
       if (!template || (!guided && !started && !state?.editor && !selection?.active() && pinned())) {
         start(nextCase(), false, testOptions?.initialState);
       } else updatePicker();
@@ -310,19 +331,20 @@
       root.querySelector('.generator-preview').focus();
     };
     const instance = generator(root, prefix, options);
-    const sample = structuredClone(template);
-    if (systemTest) instance.setTemplates([], [sample]);
-    else instance.setTemplates([sample]);
+    instance.setTemplates([{ available: template, original: systemTest ? template : null, key: template.id }]);
     return instance.isDirty;
   }
 
   const { setTemplates: applyCatalog } = generator(main);
   let systemTemplates, pending = [];
   function setCatalog(items) {
-    pending = structuredClone(items.filter(item => item.active));
-    if (systemTemplates) applyCatalog(pending, systemTemplates);
+    pending = items.filter(item => item.active);
+    if (systemTemplates) applyCatalog([
+      ...pending.map(available => ({ available })),
+      ...app.templateRows({ items: [] }, systemTemplates),
+    ]);
   }
-  Object.assign(app, { setCatalog, mountTest });
+  Object.assign(app, { setCatalog, setTemplateRows: applyCatalog, mountTest });
 
   async function boot() {
     const loading = document.getElementById('loading');

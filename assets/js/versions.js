@@ -97,7 +97,7 @@
   // Die Bestätigung gilt nur für den vorgelegten Stand, auch nach dem Klonen
   // im Speicherauftrag. Weder der Schlüssel noch Testdaten gehören in die Vorlage.
   const approvals = new WeakMap();
-  const approvalStand = item => signature([item.id, item.updatedAt, item.restoredFrom, item.versions.at(-1), item.draft]);
+  const approvalStand = item => signature([item.id, item.originalId, item.updatedAt, item.restoredFrom, item.versions.at(-1), item.draft]);
   function confirmAssistance(item, checkedKeys) {
     const checked = new Set(Array.isArray(checkedKeys) ? checkedKeys : []);
     if (assistanceReviews(item).some(change => !checked.has(change.key))) {

@@ -50,13 +50,17 @@
   }
 
   function assertItem(item) {
-    record(item, ['id', 'archived', 'draft', 'status', 'versions', 'updatedAt', 'restoredFrom'], 'Vereinsvorlage');
+    const linked = item && Object.hasOwn(item, 'originalId');
+    record(item, ['id', 'archived', 'draft', 'status', 'versions', 'updatedAt', 'restoredFrom',
+      ...(linked ? ['originalId'] : [])], 'Vereinsvorlage');
+    if (linked) check(validId(item.originalId) && item.id !== item.originalId &&
+      app.templates.some(t => t.id === item.originalId), 'Unbekanntes oder ungültiges Vorlagenoriginal.');
     check(validId(item.id) && typeof item.archived === 'boolean' && ['editing', 'review', 'returned'].includes(item.status),
       'Ungültige Vereinsvorlage oder ungültiger Prüfstatus.');
     timestamp(item.updatedAt);
     array(item.versions, 'Versionshistorie');
     if (item.draft === null) {
-      check(item.versions.length && item.restoredFrom === null && item.status === 'editing',
+      check((item.versions.length || linked) && item.restoredFrom === null && item.status === 'editing',
         'Fehlender Vorlagenentwurf oder unvollständige Versionshistorie.');
     } else {
       template(item.draft, true);
@@ -82,9 +86,13 @@
     array(data.items, 'Vereinsvorlagen');
     array(data.events, 'Aktivitätsverlauf');
     check(data.events.length <= 200, 'Der Aktivitätsverlauf enthält mehr als 200 Ereignisse.');
-    const ids = new Set();
+    const ids = new Set(), originals = new Set();
     for (const item of data.items) {
       assertItem(item);
+      if (item.originalId) {
+        check(!originals.has(item.originalId), 'Doppelte Zuordnung zum Vorlagenoriginal.');
+        originals.add(item.originalId);
+      }
       check(!ids.has(item.id), 'Doppelte Vereinsvorlage in der Datensicherung.');
       ids.add(item.id);
     }

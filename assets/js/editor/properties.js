@@ -27,6 +27,7 @@ HRE.installProperties = function installProperties(p) {
         n.max = key === 'interval' ? 1200 : 500;
       }
       if (!options && ['text', 'textarea'].includes(type)) {
+        if (key === 'name') n.dataset.key = key;
         n.maxLength = ['name', 'label'].includes(key) ? 150 : 5000;
         n.oninput = () => {
           p.input(() => {

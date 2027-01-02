@@ -1,6 +1,24 @@
 ((app) => {
   const latest = item => item?.versions.at(-1)?.template;
   const catalog = data => data.items.filter(item => !item.archived && latest(item)?.active).map(latest);
+  // Nur eine explizite Zuordnung im Bestand verbindet eine Bearbeitung mit dem Original.
+  function templateRows(data, originals) {
+    const linked = new Map(data.items.filter(i => i.originalId).map(i => [i.originalId, i]));
+    const known = new Set(originals.map(t => t.id));
+    function row(item, original) {
+      const released = latest(item);
+      const active = released ?? original;
+      return { item, original, released, current: item?.draft ?? active,
+        key: original ? `:system:${original.id}` : item.id,
+        available: !item?.archived && active?.active ? active : null };
+    }
+    return [...data.items.filter(i => !known.has(i.originalId)).map(i => row(i)),
+      ...originals.map(t => row(linked.get(t.id), t))];
+  }
+  function originalDraft(original, id) {
+    const editable = original.preselection ? app.assist.enable(original) : original;
+    return { ...app.createItem(editable, id), originalId: original.id };
+  }
   const now = () => new Date().toISOString();
   const nextId = () => 'v_' + crypto.getRandomValues(new Uint32Array(4)).join('_');
   function record(data, type, itemId = '') {
@@ -122,5 +140,5 @@
       refresh: stillRelevant => dirty() ? Promise.resolve(false) : enqueue(() => refresh(stillRelevant))
     };
   }
-  Object.assign(app, { workspace, latest, catalog, record, nextId });
+  Object.assign(app, { workspace, latest, catalog, record, nextId, templateRows, originalDraft });
 })(globalThis.HRE);

@@ -19,7 +19,7 @@
       info.textContent = canEnable
         ? 'Vorlage ohne Vorauswahl. Im Entwurf unter „Vorlageneinstellungen“ die Vorauswahl aktivieren und die Vorlage erneut freigeben.'
         : 'Für diese Vorlage ist keine passende Auswertung verfügbar. Bitte die Bausteine manuell auswählen.';
-      if (!test && canEnable) info.append(' Alternativ oben unter „Vorlage“ die Systemvorlage für die deutsche Hundeadoption wählen.');
+      if (!test && canEnable) info.append(' Alternativ oben unter „Vorlage“ die deutsche Hundeadoption wählen, sofern sie aktiv ist.');
       entry.append(start, info);
       return null;
     }

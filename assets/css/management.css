@@ -18,7 +18,11 @@
 #mg-page > h3, .mg-grid h3 { margin-bottom: .35rem; }
 .mg-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 .mg-grid .card { margin: 0; display: flex; flex-direction: column; gap: .6rem; align-self: start; }
-.mg-grid .card h3 { margin: 0; }
+.mg-grid .card h3 { margin: 0; line-height: 1.3; }
+.mg-grid .card > .mg-row { margin-top: .4rem; }
+.mg-grid .card > .mg-row > button { flex: 1 1 auto; }
+.mg-grid details > button { display: block; width: 100%; text-align: left; justify-content: flex-start; }
+.mg-grid details { margin-top: .25rem; padding-bottom: 0; }
 .mg-grid small { color: var(--muted); }
 .mg-grid strong { color: var(--hover); }
 .mg-field { display: grid; gap: .35rem; max-width: 48rem; font-weight: 600; }
